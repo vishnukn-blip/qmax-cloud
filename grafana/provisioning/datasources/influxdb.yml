@@ -1,0 +1,13 @@
+apiVersion: 1
+datasources:
+  - name: InfluxDB-Qmax
+    type: influxdb
+    access: proxy
+    url: http://influxdb:8086
+    jsonData:
+      version: Flux
+      organization: qmaxorg
+      defaultBucket: energy_metrics
+    secureJsonData:
+      token: qmax-influx-super-token-change-me
+    isDefault: true

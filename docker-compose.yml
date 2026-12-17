@@ -1,0 +1,100 @@
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2.0
+    container_name: mosquitto
+    restart: always
+    ports:
+      - "1883:1883"
+    volumes:
+      - ./mosquitto/config/mosquitto.conf:/mosquitto/config/mosquitto.conf
+      - mosquitto_data:/mosquitto/data
+      - mosquitto_logs:/mosquitto/log
+  postgres:
+    image: postgres:16-alpine
+    container_name: postgres
+    restart: always
+    environment:
+      POSTGRES_USER: qmaxuser
+      POSTGRES_PASSWORD: qmaxpassword
+      POSTGRES_DB: qmaxdb
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql
+  influxdb:
+    image: influxdb:2.7
+    container_name: influxdb
+    restart: always
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: admin
+      DOCKER_INFLUXDB_INIT_PASSWORD: qmaxInflux2024
+      DOCKER_INFLUXDB_INIT_ORG: qmaxorg
+      DOCKER_INFLUXDB_INIT_BUCKET: energy_metrics
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: qmax-influx-super-token-change-me
+    ports:
+      - "8086:8086"
+    volumes:
+      - influxdb_data:/var/lib/influxdb2
+  bridge:
+    build: ./bridge
+    container_name: qmax-bridge
+    restart: always
+    depends_on:
+      - mosquitto
+      - influxdb
+    environment:
+      MQTT_HOST: mosquitto
+      MQTT_PORT: "1883"
+      MQTT_USER: qmax_user
+      MQTT_PASSWORD: QmaxUser@1234
+      PG_HOST: 34.14.160.12
+      PG_PORT: "5432"
+      PG_USER: qmaxuser
+      PG_PASSWORD: Shali@303
+      PG_DB: qmaxdb
+      INFLUX_URL: http://influxdb:8086
+      INFLUX_TOKEN: qmax-influx-super-token-change-me
+      INFLUX_ORG: qmaxorg
+      INFLUX_BUCKET: energy_metrics
+  grafana:
+    image: grafana/grafana:10.4.2
+    container_name: grafana
+    restart: always
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: qmaxGrafana2024
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning
+    depends_on:
+      - influxdb
+      - postgres
+  dashboard:
+    build: ./dashboard
+    container_name: qmax-dashboard
+    restart: always
+    ports:
+      - "5000:5000"
+    depends_on:
+      - mosquitto
+    environment:
+      PG_HOST: 34.14.160.12
+      PG_PORT: "5432"
+      PG_USER: qmaxuser
+      PG_PASSWORD: Shali@303
+      PG_DB: qmaxdb
+      MQTT_HOST: mosquitto
+      MQTT_PORT: "1883"
+  adminer:
+    image: adminer:4.8.1
+    container_name: adminer
+    restart: always
+    ports:
+      - "8080:8080"
+volumes:
+  mosquitto_data:
+  mosquitto_logs:
+  postgres_data:
+  influxdb_data:
+  grafana_data:
