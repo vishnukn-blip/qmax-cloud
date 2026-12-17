@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS heartbeat_readings (
     received_at         TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX idx_hb_device_time ON heartbeat_readings (device_id, received_at DESC);
+CREATE INDEX IF NOT EXISTS idx_hb_device_time ON heartbeat_readings (device_id, received_at DESC);
 
 CREATE TABLE IF NOT EXISTS command_acks (
     id              BIGSERIAL PRIMARY KEY,
@@ -57,7 +57,7 @@ CREATE TABLE IF NOT EXISTS command_acks (
     received_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX idx_ack_device_time ON command_acks (device_id, received_at DESC);
+CREATE INDEX IF NOT EXISTS idx_ack_device_time ON command_acks (device_id, received_at DESC);
 
 CREATE TABLE IF NOT EXISTS device_events (
     id              BIGSERIAL PRIMARY KEY,
@@ -74,4 +74,18 @@ CREATE TABLE IF NOT EXISTS devices (
     last_seen_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     last_error_code INTEGER,
     last_rssi       INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS device_thresholds (
+    device_id           TEXT        PRIMARY KEY,
+    thr_sht_crt_crnt    FLOAT,
+    thr_lck_rtr_crnt    FLOAT,
+    thr_ovr_voltage     FLOAT,
+    thr_sag_voltage     FLOAT,
+    thr_ovr_freq        FLOAT,
+    thr_und_freq        FLOAT,
+    thr_ovr_crnt        FLOAT,
+    thr_dry_run_crnt    FLOAT,
+    thr_imb_pct         FLOAT,
+    updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
