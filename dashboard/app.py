@@ -909,6 +909,81 @@ DASHBOARD_HTML = """<!DOCTYPE html>
     </div>
   </div>
 
+  <!-- Advanced Commands Panel -->
+  <div class="card">
+    <div class="card-banner teal">
+      <div>
+        <div class="section-title">Advanced Commands</div>
+        <div class="section-sub">Configure operating mode, calibration, and protection thresholds</div>
+      </div>
+    </div>
+    <div class="card-body">
+    <div class="adv-tabs">
+      <button class="adv-tab active" onclick="showTab('tab-mode', this)">Mode Control</button>
+      <button class="adv-tab" onclick="showTab('tab-calib-val', this)">Calibrate by Value</button>
+      <button class="adv-tab" onclick="showTab('tab-threshold', this)">Threshold Setting</button>
+    </div>
+
+    <div class="adv-tab-content active" id="tab-mode">
+      <div class="adv-desc">PacketID 5 — Switches between Manual (0) and Auto (1) mode.</div>
+      <div class="adv-row">
+        <label class="adv-label">Mode</label>
+        <select id="mode-val">
+          <option value="0">0 – Manual</option>
+          <option value="1">1 – Auto</option>
+        </select>
+        <button class="btn btn-cmd" onclick="sendModeControl()">Send Mode Control</button>
+      </div>
+    </div>
+
+    <div class="adv-tab-content" id="tab-calib-val">
+      <div class="adv-desc">PacketID 7 — Auto-calibrates by comparing measured vs expected values.</div>
+      <div class="adv-row">
+        <label class="adv-label">Calib Type</label>
+        <select id="cv-type">
+          <option value="0">Voltage</option>
+          <option value="1">Current</option>
+        </select>
+      </div>
+      <div class="adv-row">
+        <label class="adv-label">Current Value</label>
+        <input class="adv-input" id="cv-current" type="number" step="0.001" placeholder="Measured reading">
+      </div>
+      <div class="adv-row">
+        <label class="adv-label">Expected Value</label>
+        <input class="adv-input" id="cv-expected" type="number" step="0.001" placeholder="True/reference value">
+      </div>
+      <div class="adv-row" style="margin-top:10px;">
+        <button class="btn btn-cmd" onclick="sendCalibByValue()">Send Calibrate by Value</button>
+      </div>
+    </div>
+
+    <div class="adv-tab-content" id="tab-threshold">
+      <div class="adv-desc">PacketID 3 — Saves protection thresholds to device flash.</div>
+      <div class="adv-grid">
+        <div class="adv-group"><div class="adv-group-title">Voltage</div>
+          <div class="adv-row"><label class="adv-label">Sag Voltage (V)</label><input class="adv-input" id="thr-sag" type="number" placeholder="150–400"></div>
+          <div class="adv-row"><label class="adv-label">Over Voltage (V)</label><input class="adv-input" id="thr-ov" type="number" placeholder="400–490"></div>
+        </div>
+        <div class="adv-group"><div class="adv-group-title">Current</div>
+          <div class="adv-row"><label class="adv-label">Over Current (A)</label><input class="adv-input" id="thr-oc" type="number" step="0.1" placeholder="1–50"></div>
+          <div class="adv-row"><label class="adv-label">Under/Dry Run (A)</label><input class="adv-input" id="thr-dry" type="number" step="0.1" placeholder="1–50"></div>
+          <div class="adv-row"><label class="adv-label">Short Circuit (A)</label><input class="adv-input" id="thr-sht" type="number" step="0.1" placeholder="1–100"></div>
+          <div class="adv-row"><label class="adv-label">Locked Rotor (A)</label><input class="adv-input" id="thr-lkr" type="number" step="0.1" placeholder="1–100"></div>
+        </div>
+        <div class="adv-group"><div class="adv-group-title">Frequency &amp; Imbalance</div>
+          <div class="adv-row"><label class="adv-label">Under Freq (Hz)</label><input class="adv-input" id="thr-uf" type="number" step="0.1" placeholder="40–60"></div>
+          <div class="adv-row"><label class="adv-label">Over Freq (Hz)</label><input class="adv-input" id="thr-of" type="number" step="0.1" placeholder="50–70"></div>
+          <div class="adv-row"><label class="adv-label">Imbalance %</label><input class="adv-input" id="thr-imb" type="number" placeholder="1–100"></div>
+        </div>
+      </div>
+      <div class="adv-row" style="margin-top:12px;">
+        <button class="btn btn-cmd" onclick="sendThreshold()">Send Threshold Setting</button>
+      </div>
+    </div>
+    </div>
+  </div>
+
   <!-- Non-Phase Parameters Strip (2 x 5 balanced grid) -->
   <div class="kpi-grid">
     <div class="kpi-card">
@@ -1121,81 +1196,6 @@ DASHBOARD_HTML = """<!DOCTYPE html>
           <div class="chart-sub">Cumulative Energy</div>
         </div>
         <canvas id="chart-kwh" height="160"></canvas>
-      </div>
-    </div>
-    </div>
-  </div>
-
-  <!-- Advanced Commands Panel -->
-  <div class="card">
-    <div class="card-banner teal">
-      <div>
-        <div class="section-title">Advanced Commands</div>
-        <div class="section-sub">Configure operating mode, calibration, and protection thresholds</div>
-      </div>
-    </div>
-    <div class="card-body">
-    <div class="adv-tabs">
-      <button class="adv-tab active" onclick="showTab('tab-mode', this)">Mode Control</button>
-      <button class="adv-tab" onclick="showTab('tab-calib-val', this)">Calibrate by Value</button>
-      <button class="adv-tab" onclick="showTab('tab-threshold', this)">Threshold Setting</button>
-    </div>
-
-    <div class="adv-tab-content active" id="tab-mode">
-      <div class="adv-desc">PacketID 5 — Switches between Manual (0) and Auto (1) mode.</div>
-      <div class="adv-row">
-        <label class="adv-label">Mode</label>
-        <select id="mode-val">
-          <option value="0">0 – Manual</option>
-          <option value="1">1 – Auto</option>
-        </select>
-        <button class="btn btn-cmd" onclick="sendModeControl()">Send Mode Control</button>
-      </div>
-    </div>
-
-    <div class="adv-tab-content" id="tab-calib-val">
-      <div class="adv-desc">PacketID 7 — Auto-calibrates by comparing measured vs expected values.</div>
-      <div class="adv-row">
-        <label class="adv-label">Calib Type</label>
-        <select id="cv-type">
-          <option value="0">Voltage</option>
-          <option value="1">Current</option>
-        </select>
-      </div>
-      <div class="adv-row">
-        <label class="adv-label">Current Value</label>
-        <input class="adv-input" id="cv-current" type="number" step="0.001" placeholder="Measured reading">
-      </div>
-      <div class="adv-row">
-        <label class="adv-label">Expected Value</label>
-        <input class="adv-input" id="cv-expected" type="number" step="0.001" placeholder="True/reference value">
-      </div>
-      <div class="adv-row" style="margin-top:10px;">
-        <button class="btn btn-cmd" onclick="sendCalibByValue()">Send Calibrate by Value</button>
-      </div>
-    </div>
-
-    <div class="adv-tab-content" id="tab-threshold">
-      <div class="adv-desc">PacketID 3 — Saves protection thresholds to device flash.</div>
-      <div class="adv-grid">
-        <div class="adv-group"><div class="adv-group-title">Voltage</div>
-          <div class="adv-row"><label class="adv-label">Sag Voltage (V)</label><input class="adv-input" id="thr-sag" type="number" placeholder="150–400"></div>
-          <div class="adv-row"><label class="adv-label">Over Voltage (V)</label><input class="adv-input" id="thr-ov" type="number" placeholder="400–490"></div>
-        </div>
-        <div class="adv-group"><div class="adv-group-title">Current</div>
-          <div class="adv-row"><label class="adv-label">Over Current (A)</label><input class="adv-input" id="thr-oc" type="number" step="0.1" placeholder="1–50"></div>
-          <div class="adv-row"><label class="adv-label">Under/Dry Run (A)</label><input class="adv-input" id="thr-dry" type="number" step="0.1" placeholder="1–50"></div>
-          <div class="adv-row"><label class="adv-label">Short Circuit (A)</label><input class="adv-input" id="thr-sht" type="number" step="0.1" placeholder="1–100"></div>
-          <div class="adv-row"><label class="adv-label">Locked Rotor (A)</label><input class="adv-input" id="thr-lkr" type="number" step="0.1" placeholder="1–100"></div>
-        </div>
-        <div class="adv-group"><div class="adv-group-title">Frequency &amp; Imbalance</div>
-          <div class="adv-row"><label class="adv-label">Under Freq (Hz)</label><input class="adv-input" id="thr-uf" type="number" step="0.1" placeholder="40–60"></div>
-          <div class="adv-row"><label class="adv-label">Over Freq (Hz)</label><input class="adv-input" id="thr-of" type="number" step="0.1" placeholder="50–70"></div>
-          <div class="adv-row"><label class="adv-label">Imbalance %</label><input class="adv-input" id="thr-imb" type="number" placeholder="1–100"></div>
-        </div>
-      </div>
-      <div class="adv-row" style="margin-top:12px;">
-        <button class="btn btn-cmd" onclick="sendThreshold()">Send Threshold Setting</button>
       </div>
     </div>
     </div>
