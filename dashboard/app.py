@@ -86,26 +86,43 @@ def api_latest():
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)})
 
-# ── API: history for charts (last N minutes) ──────────────────────────────
+# ── API: history for charts (last N minutes or custom start/end) ──────────
 @app.route("/api/history")
 def api_history():
     device_id = request.args.get("device_id", "860710081338181")
-    minutes   = int(request.args.get("minutes", "30"))
+    minutes   = int(request.args.get("minutes", "1440"))
+    start_ts  = request.args.get("start")
+    end_ts    = request.args.get("end")
     try:
         conn = get_db()
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-        cur.execute("""
-            SELECT received_at, voltage_ab, voltage_bc, voltage_ca,
-                   current_ab, current_bc, current_ca,
-                   active_power_ab, active_power_bc, active_power_ca,
-                   frequency, energy_kwh, temperature, power_factor,
-                   rssi, error_code, motor_status, power_status,
-                   flow_rate, pos_cum_flow, meter_date, fault_timer_sec
-            FROM heartbeat_readings
-            WHERE device_id = %s
-              AND received_at > NOW() - INTERVAL '%s minutes'
-            ORDER BY received_at ASC
-        """, (device_id, minutes))
+        if start_ts and end_ts:
+            cur.execute("""
+                SELECT received_at, voltage_ab, voltage_bc, voltage_ca,
+                       current_ab, current_bc, current_ca,
+                       active_power_ab, active_power_bc, active_power_ca,
+                       frequency, energy_kwh, temperature, power_factor,
+                       rssi, error_code, motor_status, power_status, mode,
+                       flow_rate, pos_cum_flow, meter_date, time_to_surface, fault_timer_sec
+                FROM heartbeat_readings
+                WHERE device_id = %s
+                  AND received_at >= %s::timestamptz
+                  AND received_at <= %s::timestamptz
+                ORDER BY received_at ASC
+            """, (device_id, start_ts, end_ts))
+        else:
+            cur.execute("""
+                SELECT received_at, voltage_ab, voltage_bc, voltage_ca,
+                       current_ab, current_bc, current_ca,
+                       active_power_ab, active_power_bc, active_power_ca,
+                       frequency, energy_kwh, temperature, power_factor,
+                       rssi, error_code, motor_status, power_status, mode,
+                       flow_rate, pos_cum_flow, meter_date, time_to_surface, fault_timer_sec
+                FROM heartbeat_readings
+                WHERE device_id = %s
+                  AND received_at > NOW() - make_interval(mins => %s)
+                ORDER BY received_at ASC
+            """, (device_id, minutes))
         rows = cur.fetchall()
         conn.close()
         result = []
@@ -116,7 +133,6 @@ def api_history():
         return jsonify({"ok": True, "data": result})
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)})
-
 
 
 # ── API: history for ALL devices (last N minutes) ─────────────────────────
@@ -135,7 +151,7 @@ def api_history_all():
                        active_power_ab, active_power_bc, active_power_ca,
                        frequency, energy_kwh, temperature, power_factor,
                        rssi, error_code, motor_status, power_status,
-                       flow_rate, pos_cum_flow, meter_date,time_to_surface, fault_timer_sec
+                       flow_rate, pos_cum_flow, meter_date, time_to_surface, fault_timer_sec
                 FROM heartbeat_readings
                 WHERE device_id = ANY(%s)
                   AND received_at > NOW() - make_interval(mins => %s)
@@ -148,7 +164,7 @@ def api_history_all():
                        active_power_ab, active_power_bc, active_power_ca,
                        frequency, energy_kwh, temperature, power_factor,
                        rssi, error_code, motor_status, power_status,
-                       flow_rate, pos_cum_flow, meter_date,time_to_surface, fault_timer_sec
+                       flow_rate, pos_cum_flow, meter_date, time_to_surface, fault_timer_sec
                 FROM heartbeat_readings
                 WHERE received_at > NOW() - make_interval(mins => %s)
                 ORDER BY device_id, received_at ASC
@@ -164,7 +180,6 @@ def api_history_all():
         return jsonify({"ok": True, "devices": list(grouped.keys()), "data": grouped})
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)})
-
 
 
 # ── API: list devices ─────────────────────────────────────────────────────
@@ -325,24 +340,30 @@ DASHBOARD_HTML = """<!DOCTYPE html>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Qmax Motor Monitor</title>
+<title>Qmax Monitor — Electrical &amp; Motor Control</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <style>
-  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@400;500;600;700&display=swap');
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
   :root {
-    --bg: #0a0e1a;
-    --bg2: #111827;
-    --bg3: #1a2235;
-    --border: #1e3a5f;
-    --accent: #00d4ff;
-    --accent2: #00ff9d;
-    --warn: #ffb800;
-    --danger: #ff3b5c;
-    --text: #c8d8f0;
-    --text2: #6b8aaa;
-    --mono: 'Share Tech Mono', monospace;
-    --sans: 'Rajdhani', sans-serif;
+    --bg: #f8fafc;
+    --card: #ffffff;
+    --card-soft: #f1f5f9;
+    --border: #e2e8f0;
+    --border-strong: #cbd5e1;
+    --primary: #0284c7;
+    --primary-soft: #e0f2fe;
+    --success: #16a34a;
+    --success-soft: #dcfce7;
+    --warn: #d97706;
+    --warn-soft: #fef3c7;
+    --danger: #dc2626;
+    --danger-soft: #fee2e2;
+    --text: #0f172a;
+    --text2: #64748b;
+    --sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    --mono: 'JetBrains Mono', monospace;
+    --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
   }
 
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -351,391 +372,415 @@ DASHBOARD_HTML = """<!DOCTYPE html>
     background: var(--bg);
     color: var(--text);
     font-family: var(--sans);
-    font-size: 15px;
     min-height: 100vh;
+    line-height: 1.45;
   }
 
+  /* ── Top Header ── */
   header {
+    background: var(--card);
+    border-bottom: 1px solid var(--border);
+    padding: 14px 28px;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 14px 28px;
-    border-bottom: 1px solid var(--border);
-    background: var(--bg2);
+    gap: 16px;
+    flex-wrap: wrap;
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    box-shadow: 0 1px 2px rgba(15,23,42,0.03);
   }
 
-  .logo {
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .brand-icon {
+    width: 34px; height: 34px;
+    border-radius: 9px;
+    background: linear-gradient(135deg, #0284c7, #2563eb);
+    color: #fff;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 700; font-size: 16px;
+  }
+  .brand-title { font-size: 16px; font-weight: 700; color: var(--text); letter-spacing: -0.01em; }
+  .brand-sub { font-size: 11px; color: var(--text2); font-weight: 500; text-transform: uppercase; letter-spacing: 0.06em; }
+
+  .header-controls {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .device-picker {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--bg);
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    padding: 5px 10px;
+  }
+  .device-picker label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--primary);
+    white-space: nowrap;
+  }
+  select {
+    background: var(--card);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 10px;
     font-family: var(--mono);
-    font-size: 18px;
-    color: var(--accent);
-    letter-spacing: 3px;
-    text-transform: uppercase;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    outline: none;
+  }
+  select:focus { border-color: var(--primary); }
+
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    border: 1px solid transparent;
+  }
+  .pill-live { background: var(--success-soft); color: #15803d; border-color: #bbf7d0; }
+  .pill-mode-auto { background: var(--primary-soft); color: #0369a1; border-color: #bae6fd; }
+  .pill-mode-manual { background: var(--warn-soft); color: #b45309; border-color: #fde68a; }
+  .live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--success); animation: pulse 2s infinite; }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+  .btn-refresh {
+    background: var(--card);
+    border: 1px solid var(--border-strong);
+    color: var(--text);
+    padding: 6px 12px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  .btn-refresh:hover { background: var(--card-soft); }
+
+  /* ── Layout ── */
+  .main {
+    max-width: 1440px;
+    margin: 0 auto;
+    padding: 22px 28px 40px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
   }
 
-  .live-dot {
-    width: 8px; height: 8px;
-    border-radius: 50%;
-    background: var(--accent2);
-    display: inline-block;
-    margin-right: 8px;
-    animation: pulse 1.5s ease-in-out infinite;
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px 22px;
+    box-shadow: var(--shadow);
   }
 
-  @keyframes pulse {
-    0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(0,255,157,0.4); }
-    50%       { opacity: 0.6; box-shadow: 0 0 0 6px rgba(0,255,157,0); }
+  .error-banner {
+    background: var(--danger-soft);
+    border: 1px solid #fecaca;
+    color: #991b1b;
+    border-radius: 10px;
+    padding: 12px 16px;
+    font-size: 13px;
+    font-weight: 600;
+    display: none;
   }
 
-  .header-right {
+  /* ── Control & Status Row ── */
+  .top-grid {
+    display: grid;
+    grid-template-columns: 1.3fr 1fr;
+    gap: 16px;
+  }
+  @media (max-width: 960px) { .top-grid { grid-template-columns: 1fr; } }
+
+  .section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+  }
+  .section-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .section-sub {
+    font-size: 12px;
+    color: var(--text2);
+    margin-top: 2px;
+  }
+
+  .motor-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    flex-wrap: wrap;
+  }
+
+  .status-badges {
     display: flex;
     align-items: center;
     gap: 20px;
-    font-family: var(--mono);
-    font-size: 12px;
-    color: var(--text2);
-  }
-
-  #device-select {
-    background: var(--bg3);
-    border: 1px solid var(--border);
-    color: var(--accent);
-    font-family: var(--mono);
-    font-size: 12px;
-    padding: 4px 8px;
-    border-radius: 4px;
-    cursor: pointer;
-  }
-
-  .main { padding: 20px 28px; }
-
-  /* ── Status strip ── */
-  .status-strip {
-    display: grid;
-    grid-template-columns: repeat(6, 1fr);
-    gap: 12px;
-    margin-bottom: 20px;
-  }
-
-  .stat-card {
-    background: var(--bg2);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 14px 16px;
-    position: relative;
-    overflow: hidden;
-  }
-
-  .stat-card::before {
-    content: '';
-    position: absolute;
-    top: 0; left: 0; right: 0;
-    height: 2px;
-    background: var(--accent);
-  }
-
-  .stat-card.warn::before  { background: var(--warn); }
-  .stat-card.danger::before { background: var(--danger); }
-  .stat-card.ok::before    { background: var(--accent2); }
-
-  .stat-label {
-    font-size: 11px;
-    color: var(--text2);
-    text-transform: uppercase;
-    letter-spacing: 1px;
-    margin-bottom: 6px;
-  }
-
-  .stat-value {
-    font-family: var(--mono);
-    font-size: 22px;
-    color: var(--text);
-    line-height: 1;
-  }
-
-  .stat-unit {
-    font-size: 11px;
-    color: var(--text2);
-    margin-top: 3px;
-  }
-
-  /* ── Motor control ── */
-  .motor-section {
-    background: var(--bg2);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 20px 24px;
-    margin-bottom: 20px;
-    display: flex;
-    align-items: center;
-    gap: 32px;
-  }
-
-  .motor-label {
-    font-size: 13px;
-    color: var(--text2);
-    text-transform: uppercase;
-    letter-spacing: 2px;
-    margin-bottom: 6px;
-  }
-
-  .motor-status-badge {
-    font-family: var(--mono);
-    font-size: 20px;
-    font-weight: 700;
-    padding: 6px 20px;
-    border-radius: 4px;
-    border: 1px solid;
-  }
-
-  .motor-on  { color: var(--accent2); border-color: var(--accent2); background: rgba(0,255,157,0.08); }
-  .motor-off { color: var(--text2);   border-color: var(--border);   background: transparent; }
-
-  .btn {
-    font-family: var(--sans);
-    font-size: 15px;
-    font-weight: 700;
-    letter-spacing: 2px;
-    text-transform: uppercase;
-    padding: 12px 36px;
-    border: none;
-    border-radius: 6px;
-    cursor: pointer;
-    transition: all 0.15s;
-  }
-
-  .btn-on {
-    background: var(--accent2);
-    color: #001a0d;
-  }
-  .btn-on:hover  { filter: brightness(1.15); transform: translateY(-1px); }
-  .btn-on:active { transform: translateY(0); }
-
-  .btn-off {
-    background: var(--danger);
-    color: #fff;
-  }
-  .btn-off:hover  { filter: brightness(1.15); transform: translateY(-1px); }
-  .btn-off:active { transform: translateY(0); }
-
-  .btn-cmd {
-    background: var(--bg3);
-    color: var(--accent);
-    border: 1px solid var(--border);
-    font-size: 13px;
-    padding: 8px 18px;
-  }
-  .btn-cmd:hover { border-color: var(--accent); }
-
-  .cmd-row {
-    display: flex;
-    gap: 10px;
     flex-wrap: wrap;
-    align-items: center;
   }
+  .mini-label {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text2);
+    margin-bottom: 6px;
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 14px;
+    border-radius: 8px;
+    font-family: var(--mono);
+    font-size: 14px;
+    font-weight: 700;
+  }
+  .badge-on { background: var(--success-soft); color: #15803d; border: 1px solid #86efac; }
+  .badge-off { background: var(--card-soft); color: var(--text2); border: 1px solid var(--border-strong); }
+  .badge-warn { background: var(--warn-soft); color: #b45309; border: 1px solid #fcd34d; }
+
+  .btn-group { display: flex; gap: 10px; flex-wrap: wrap; }
+  .btn {
+    border: none;
+    border-radius: 8px;
+    padding: 9px 18px;
+    font-family: var(--sans);
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: opacity 0.15s, transform 0.1s;
+  }
+  .btn:active { transform: scale(0.98); }
+  .btn-on { background: var(--success); color: #fff; }
+  .btn-off { background: var(--danger); color: #fff; }
+  .btn-disabled { background: #e2e8f0 !important; color: #94a3b8 !important; cursor: not-allowed !important; }
+  .btn-cmd { background: var(--primary); color: #fff; }
+  .btn-outline { background: var(--card); color: var(--text); border: 1px solid var(--border-strong); }
+  .btn-outline:hover { background: var(--card-soft); }
 
   .cmd-result {
     font-family: var(--mono);
     font-size: 12px;
-    color: var(--accent2);
-    padding: 6px 12px;
-    background: rgba(0,255,157,0.06);
-    border: 1px solid rgba(0,255,157,0.2);
-    border-radius: 4px;
+    color: var(--primary);
+    background: var(--primary-soft);
+    padding: 6px 10px;
+    border-radius: 6px;
+    margin-top: 10px;
     display: none;
   }
 
-  /* ── Charts grid ── */
-  .charts-grid {
+  /* ── Non-Phase KPI Grid ── */
+  .kpi-grid {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 16px;
-    margin-bottom: 20px;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 12px;
   }
-
-  .chart-card {
-    background: var(--bg2);
+  .kpi-card {
+    background: var(--card);
     border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 16px;
+    border-radius: 10px;
+    padding: 13px 15px;
+    box-shadow: var(--shadow);
   }
+  .kpi-card.danger { border-color: #fca5a5; background: #fef2f2; }
+  .kpi-label { font-size: 11px; font-weight: 600; color: var(--text2); text-transform: uppercase; letter-spacing: 0.04em; }
+  .kpi-val { font-family: var(--mono); font-size: 20px; font-weight: 700; color: var(--text); margin: 4px 0 2px; }
+  .kpi-unit { font-size: 11px; color: var(--text2); }
 
-  .chart-title {
-    font-size: 12px;
-    color: var(--text2);
-    text-transform: uppercase;
-    letter-spacing: 1.5px;
-    margin-bottom: 12px;
-  }
-
-  canvas { width: 100% !important; }
-
-  /* ── ACK log ── */
-  .ack-section {
-    background: var(--bg2);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 16px;
-  }
-
-  .ack-title {
-    font-size: 12px;
-    color: var(--text2);
-    text-transform: uppercase;
-    letter-spacing: 1.5px;
-    margin-bottom: 12px;
-  }
-
-  .ack-table {
+  /* ── 3-Phase Parameter Analyzer Table ── */
+  .analyzer-table {
     width: 100%;
     border-collapse: collapse;
-    font-family: var(--mono);
-    font-size: 12px;
+    font-size: 13px;
   }
-
-  .ack-table th {
+  .analyzer-table th {
     text-align: left;
-    color: var(--text2);
+    padding: 11px 14px;
     font-size: 11px;
-    padding: 4px 8px;
+    font-weight: 700;
+    color: var(--text2);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
     border-bottom: 1px solid var(--border);
+    background: var(--bg);
   }
-
-  .ack-table td {
-    padding: 6px 8px;
-    border-bottom: 1px solid rgba(30,58,95,0.5);
+  .analyzer-table th:last-child { color: var(--primary); }
+  .analyzer-table td {
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--border);
+    font-family: var(--mono);
+    font-size: 13px;
     color: var(--text);
   }
-
-  .success { color: var(--accent2); }
-  .failure { color: var(--danger); }
-
-  #last-update {
-    font-family: var(--mono);
-    font-size: 11px;
-    color: var(--text2);
-  }
-
-  /* ── Advanced Commands Panel ── */
-  .adv-panel {
-    background: var(--bg2);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 20px 24px;
-    margin-bottom: 20px;
-  }
-
-  .adv-panel-title {
-    font-size: 12px;
-    color: var(--text2);
-    text-transform: uppercase;
-    letter-spacing: 1.5px;
-    margin-bottom: 14px;
-  }
-
-  .adv-tabs {
-    display: flex;
-    gap: 6px;
-    margin-bottom: 16px;
-    flex-wrap: wrap;
-  }
-
-  .adv-tab {
-    background: var(--bg3);
-    border: 1px solid var(--border);
-    color: var(--text2);
+  .analyzer-table td:first-child {
     font-family: var(--sans);
-    font-size: 13px;
     font-weight: 600;
-    padding: 6px 16px;
-    border-radius: 4px;
-    cursor: pointer;
-    transition: all 0.15s;
+    color: var(--text);
   }
-
-  .adv-tab.active, .adv-tab:hover {
-    border-color: var(--accent);
-    color: var(--accent);
+  .analyzer-table td:last-child {
+    font-weight: 700;
+    color: var(--primary);
+    background: #f0f9ff;
   }
+  .analyzer-table tr:last-child td { border-bottom: none; }
+  .analyzer-table tbody tr:hover td { background: #f8fafc; }
+  .analyzer-table tbody tr:hover td:last-child { background: #e0f2fe; }
 
-  .adv-tab-content { display: none; }
-  .adv-tab-content.active { display: block; }
-
-  .adv-desc {
-    font-size: 12px;
-    color: var(--text2);
-    margin-bottom: 14px;
+  .freq-pill {
+    background: var(--warn-soft);
+    color: #92400e;
+    border: 1px solid #fde68a;
+    padding: 5px 12px;
+    border-radius: 999px;
     font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 600;
   }
 
-  .adv-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-    gap: 20px;
+  /* ── Electrical History & Charts ── */
+  .history-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
   }
-
-  .adv-group { display: flex; flex-direction: column; gap: 8px; }
-
-  .adv-group-title {
-    font-size: 11px;
-    color: var(--accent);
-    text-transform: uppercase;
-    letter-spacing: 1px;
-    margin-bottom: 4px;
-    border-bottom: 1px solid var(--border);
-    padding-bottom: 4px;
-  }
-
-  .adv-row {
+  .range-controls {
     display: flex;
     align-items: center;
     gap: 10px;
     flex-wrap: wrap;
   }
-
-  .adv-label {
-    font-size: 12px;
-    color: var(--text2);
-    min-width: 130px;
-    font-family: var(--mono);
-  }
-
-  .adv-input, .adv-select {
-    background: var(--bg3);
-    border: 1px solid var(--border);
-    color: var(--text);
-    font-family: var(--mono);
-    font-size: 13px;
-    padding: 5px 10px;
-    border-radius: 4px;
-    width: 160px;
-    transition: border-color 0.15s;
-  }
-
-  .adv-input:focus, .adv-select:focus {
-    outline: none;
-    border-color: var(--accent);
-  }
-
-  .error-banner {
-    background: rgba(255,59,92,0.1);
-    border: 1px solid var(--danger);
-    border-radius: 6px;
-    padding: 10px 16px;
-    font-family: var(--mono);
-    font-size: 13px;
-    color: var(--danger);
-    margin-bottom: 16px;
+  .custom-range {
     display: none;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
   }
+  .custom-range input {
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    padding: 5px 8px;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--text);
+    background: var(--card);
+  }
+
+  .charts-2col {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 16px;
+  }
+  @media (max-width: 960px) { .charts-2col { grid-template-columns: 1fr; } }
+
+  .chart-box {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px 18px;
+  }
+  .chart-head { margin-bottom: 10px; }
+  .chart-title { font-size: 14px; font-weight: 700; color: var(--text); }
+  .chart-sub { font-size: 11px; color: var(--text2); text-transform: uppercase; letter-spacing: 0.04em; }
+
+  /* ── Advanced Commands ── */
+  .adv-tabs { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+  .adv-tab {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text2);
+    border-radius: 8px;
+    padding: 7px 14px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .adv-tab.active {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #fff;
+  }
+  .adv-tab-content { display: none; }
+  .adv-tab-content.active { display: block; }
+  .adv-desc { font-size: 12px; color: var(--text2); margin-bottom: 12px; }
+  .adv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+  .adv-group { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 14px; }
+  .adv-group-title { font-size: 12px; font-weight: 700; color: var(--primary); text-transform: uppercase; margin-bottom: 10px; }
+  .adv-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
+  .adv-label { font-size: 12px; font-weight: 500; color: var(--text2); min-width: 130px; }
+  .adv-input {
+    background: var(--card);
+    border: 1px solid var(--border-strong);
+    color: var(--text);
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-family: var(--mono);
+    font-size: 13px;
+    width: 140px;
+  }
+
+  /* ── ACK Table ── */
+  .ack-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .ack-table th {
+    text-align: left; padding: 10px 12px; font-size: 11px; font-weight: 700;
+    color: var(--text2); text-transform: uppercase; border-bottom: 1px solid var(--border); background: var(--bg);
+  }
+  .ack-table td { padding: 10px 12px; border-bottom: 1px solid var(--border); font-family: var(--mono); font-size: 12px; }
+  .ack-table tr:last-child td { border-bottom: none; }
+  .ok-text { color: var(--success); font-weight: 600; }
+  .err-text { color: var(--danger); font-weight: 600; }
+  .src-web { color: var(--primary); font-weight: 700; }
+  .src-app { color: var(--text2); font-weight: 600; }
 </style>
 </head>
 <body>
 
 <header>
-  <div class="logo"><span class="live-dot"></span>Qmax Monitor</div>
-  <div class="header-right">
-    <select id="device-select" onchange="setDevice(this.value)"></select>
-    <span id="last-update">—</span>
+  <div class="brand">
+    <div class="brand-icon">Q</div>
+    <div>
+      <div class="brand-title">Qmax Motor Monitor</div>
+      <div class="brand-sub">3-Phase Electrical &amp; Flow Control Center</div>
+    </div>
+  </div>
+  <div class="header-controls">
+    <div class="device-picker">
+      <label for="device-select">Device ID</label>
+      <select id="device-select" onchange="setDevice(this.value)"></select>
+    </div>
+    <span class="pill pill-mode-manual" id="header-mode-pill">MODE: —</span>
+    <span class="pill pill-live"><span class="live-dot"></span><span id="last-update">Live</span></span>
+    <button class="btn-refresh" onclick="refreshAll()">↻ Refresh</button>
   </div>
 </header>
 
@@ -743,107 +788,292 @@ DASHBOARD_HTML = """<!DOCTYPE html>
 
   <div class="error-banner" id="error-banner"></div>
 
-  <!-- Status strip -->
-  <div class="status-strip">
-    <div class="stat-card" id="card-voltage">
-      <div class="stat-label">Voltage AB</div>
-      <div class="stat-value" id="val-vab">—</div>
-      <div class="stat-unit">Volts</div>
-    </div>
-    <div class="stat-card" id="card-current">
-      <div class="stat-label">Current AB</div>
-      <div class="stat-value" id="val-iab">—</div>
-      <div class="stat-unit">Amps</div>
-    </div>
-    <div class="stat-card" id="card-freq">
-      <div class="stat-label">Frequency</div>
-      <div class="stat-value" id="val-freq">—</div>
-      <div class="stat-unit">Hz</div>
-    </div>
-    <div class="stat-card" id="card-kwh">
-      <div class="stat-label">Energy</div>
-      <div class="stat-value" id="val-kwh">—</div>
-      <div class="stat-unit">kWh</div>
-    </div>
-    <div class="stat-card" id="card-temp">
-      <div class="stat-label">Temperature</div>
-      <div class="stat-value" id="val-temp">—</div>
-      <div class="stat-unit">°C</div>
-    </div>
-    <div class="stat-card" id="card-rssi">
-      <div class="stat-label">RSSI</div>
-      <div class="stat-value" id="val-rssi">—</div>
-      <div class="stat-unit">dBm / signal</div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-label">Flow Rate</div>
-      <div class="stat-value" id="val-flow">—</div>
-      <div class="stat-unit">m³/h</div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-label">Cumulative Flow</div>
-      <div class="stat-value" id="val-cumflow">—</div>
-      <div class="stat-unit">m³</div>
-    </div>
-    <!-- Meter Date card removed -->
-    <div class="stat-card">
-      <div class="stat-label">Time to Surface</div>
-      <div class="stat-value" id="val-tts">—</div>
-      <div class="stat-unit">Seconds</div>
-    </div>
-    <div class="stat-card danger" id="card-fault-timer" style="display:none;">
-      <div class="stat-label">Fault Timer</div>
-      <div class="stat-value" id="val-fault-timer">—</div>
-      <div class="stat-unit">Seconds remaining</div>
-    </div>
-  </div>
-
-  <!-- Motor control section -->
-  <div class="motor-section">
-    <div>
-      <div class="motor-label">Motor Status</div>
-      <div class="motor-status-badge motor-off" id="motor-badge">OFF</div>
-    </div>
-    <div>
-      <div class="motor-label">Mode Status</div>
-      <div class="motor-status-badge motor-off" id="mode-badge">—</div>
-    </div>
-    <div>
-      <div class="motor-label">Error</div>
-      <div style="font-family:var(--mono);font-size:13px;" id="error-display">—</div>
-    </div>
-    <div style="margin-left:auto;">
-      <div class="motor-label" style="margin-bottom:10px;">Motor Control</div>
-      <div style="display:flex;gap:12px;">
-        <button class="btn btn-on"  id="btn-motor-on"  onclick="motorControl(1)">MOTOR ON</button>
-        <button class="btn btn-off" id="btn-motor-off" onclick="motorControl(0)">MOTOR OFF</button>
+  <!-- Motor Control & System Faults -->
+  <div class="top-grid">
+    <div class="card">
+      <div class="section-head">
+        <div>
+          <div class="section-title">Motor Control &amp; Operation</div>
+          <div class="section-sub">Live motor state, power status, and remote commands</div>
+        </div>
       </div>
-    </div>
-    <div>
-      <div class="motor-label" style="margin-bottom:10px;">Quick Commands</div>
-      <div class="cmd-row">
-        <button class="btn btn-cmd" onclick="sendCmd(6,{})">Reset Error</button>
-        <button class="btn btn-cmd" onclick="sendCmd(11,{})">Restart</button>
+      <div class="motor-row">
+        <div class="status-badges">
+          <div>
+            <div class="mini-label">Motor Status</div>
+            <div class="badge badge-off" id="motor-badge">OFF</div>
+          </div>
+          <div>
+            <div class="mini-label">Mode Status</div>
+            <div class="badge badge-off" id="mode-badge">—</div>
+          </div>
+          <div>
+            <div class="mini-label">Power Status</div>
+            <div class="badge badge-off" id="power-badge">—</div>
+          </div>
+        </div>
+        <div>
+          <div class="mini-label">Controls</div>
+          <div class="btn-group">
+            <button class="btn btn-on" id="btn-motor-on" onclick="motorControl(1)">MOTOR ON</button>
+            <button class="btn btn-off" id="btn-motor-off" onclick="motorControl(0)">MOTOR OFF</button>
+            <button class="btn btn-outline" onclick="sendCmd(6,{})">Reset Error</button>
+            <button class="btn btn-outline" onclick="sendCmd(11,{})">Restart</button>
+          </div>
+        </div>
       </div>
       <div class="cmd-result" id="cmd-result"></div>
     </div>
+
+    <div class="card">
+      <div class="section-head">
+        <div>
+          <div class="section-title">System Faults &amp; Diagnostics</div>
+          <div class="section-sub">Protection status and active fault countdown</div>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;">
+        <div>
+          <div class="mini-label">Fault Status</div>
+          <div style="font-family:var(--mono);font-size:15px;font-weight:700;" id="error-display">—</div>
+        </div>
+        <div id="card-fault-timer" style="display:none;background:var(--danger-soft);border:1px solid #fecaca;padding:8px 14px;border-radius:8px;">
+          <div class="mini-label" style="color:#991b1b;">Fault Timer</div>
+          <div style="font-family:var(--mono);font-size:18px;font-weight:700;color:var(--danger);"><span id="val-fault-timer">—</span> s</div>
+        </div>
+      </div>
+    </div>
   </div>
 
-  <!-- ── Advanced Commands Panel ── -->
-  <div class="adv-panel">
-    <div class="adv-panel-title">Advanced Commands</div>
-    <div class="adv-tabs">
-      <button class="adv-tab active" onclick="showTab('tab-mode')">Mode Control</button>
-      <button class="adv-tab" onclick="showTab('tab-calib-val')">Calibrate by Value</button>
-      <button class="adv-tab" onclick="showTab('tab-threshold')">Threshold Setting</button>
+  <!-- Non-Phase Parameters Strip -->
+  <div class="kpi-grid">
+    <div class="kpi-card">
+      <div class="kpi-label">Frequency</div>
+      <div class="kpi-val" id="val-freq">—</div>
+      <div class="kpi-unit">Hz</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Energy</div>
+      <div class="kpi-val" id="val-kwh">—</div>
+      <div class="kpi-unit">kWh</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Power Factor</div>
+      <div class="kpi-val" id="val-pf">—</div>
+      <div class="kpi-unit">PF</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Temperature</div>
+      <div class="kpi-val" id="val-temp">—</div>
+      <div class="kpi-unit">°C</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">RSSI</div>
+      <div class="kpi-val" id="val-rssi">—</div>
+      <div class="kpi-unit">dBm / signal</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Flow Rate</div>
+      <div class="kpi-val" id="val-flow">—</div>
+      <div class="kpi-unit">m³/h</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Cumulative Flow</div>
+      <div class="kpi-val" id="val-cumflow">—</div>
+      <div class="kpi-unit">m³</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Time to Surface</div>
+      <div class="kpi-val" id="val-tts">—</div>
+      <div class="kpi-unit">Seconds</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Meter Date</div>
+      <div class="kpi-val" id="val-meter-date" style="font-size:15px;">—</div>
+      <div class="kpi-unit">Device Meter Clock</div>
+    </div>
+  </div>
+
+  <!-- 3-Phase Parameter Analyzer -->
+  <div class="card">
+    <div class="section-head">
+      <div>
+        <div class="section-title">3-Phase Parameter Analyzer</div>
+        <div class="section-sub">Comprehensive real-time telemetry breakdown across all phases</div>
+      </div>
+      <div class="freq-pill">System Frequency: <span id="analyzer-freq">—</span> Hz</div>
+    </div>
+    <div style="overflow-x:auto;">
+      <table class="analyzer-table">
+        <thead>
+          <tr>
+            <th>Parameter</th>
+            <th>Phase A (AB)</th>
+            <th>Phase B (BC)</th>
+            <th>Phase C (CA)</th>
+            <th>Total / Average</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Voltage LL (Line-to-Line)</td>
+            <td id="an-v-ab">—</td>
+            <td id="an-v-bc">—</td>
+            <td id="an-v-ca">—</td>
+            <td id="an-v-avg">—</td>
+          </tr>
+          <tr>
+            <td>Current (Phase Currents)</td>
+            <td id="an-i-ab">—</td>
+            <td id="an-i-bc">—</td>
+            <td id="an-i-ca">—</td>
+            <td id="an-i-avg">—</td>
+          </tr>
+          <tr>
+            <td>Active Power</td>
+            <td id="an-p-ab">—</td>
+            <td id="an-p-bc">—</td>
+            <td id="an-p-ca">—</td>
+            <td id="an-p-tot">—</td>
+          </tr>
+          <tr>
+            <td>Reactive Power</td>
+            <td id="an-q-ab">—</td>
+            <td id="an-q-bc">—</td>
+            <td id="an-q-ca">—</td>
+            <td id="an-q-tot">—</td>
+          </tr>
+          <tr>
+            <td>Apparent Power</td>
+            <td id="an-s-ab">—</td>
+            <td id="an-s-bc">—</td>
+            <td id="an-s-ca">—</td>
+            <td id="an-s-tot">—</td>
+          </tr>
+          <tr>
+            <td>Power Factor</td>
+            <td>—</td>
+            <td>—</td>
+            <td>—</td>
+            <td id="an-pf">—</td>
+          </tr>
+          <tr>
+            <td>Grid Frequency</td>
+            <td>—</td>
+            <td>—</td>
+            <td>—</td>
+            <td id="an-freq">—</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Electrical History with Time Range Dropdown -->
+  <div class="card">
+    <div class="history-toolbar">
+      <div>
+        <div class="section-title">Electrical &amp; Flow History</div>
+        <div class="section-sub"><span id="history-count">0</span> stored readings in selected range</div>
+      </div>
+      <div class="range-controls">
+        <label for="time-range" style="font-size:12px;font-weight:700;color:var(--text2);text-transform:uppercase;">Time Range</label>
+        <select id="time-range" onchange="onTimeRangeChange()">
+          <option value="30">Last 30 minutes</option>
+          <option value="60">Last hour</option>
+          <option value="1440" selected>Last 24 hours</option>
+          <option value="10080">Last 7 days</option>
+          <option value="custom">Custom dates</option>
+        </select>
+        <div class="custom-range" id="custom-range">
+          <input type="datetime-local" id="range-start">
+          <span style="font-size:12px;color:var(--text2);">to</span>
+          <input type="datetime-local" id="range-end">
+          <button class="btn btn-cmd" style="padding:6px 12px;font-size:12px;" onclick="refreshHistory()">Apply</button>
+        </div>
+        <button class="btn-refresh" onclick="refreshHistory()">↻ Refresh Charts</button>
+      </div>
     </div>
 
-    <!-- PacketID 5 – Mode Control -->
+    <div class="charts-2col">
+      <div class="chart-box">
+        <div class="chart-head">
+          <div class="chart-title">3-Phase Voltage</div>
+          <div class="chart-sub">Line-to-Line Voltage (V) · AB / BC / CA</div>
+        </div>
+        <canvas id="chart-voltage" height="170"></canvas>
+      </div>
+      <div class="chart-box">
+        <div class="chart-head">
+          <div class="chart-title">3-Phase Current</div>
+          <div class="chart-sub">Phase Current (A) · Phase A / Phase B / Phase C</div>
+        </div>
+        <canvas id="chart-current" height="170"></canvas>
+      </div>
+      <div class="chart-box">
+        <div class="chart-head">
+          <div class="chart-title">Active Power (kW)</div>
+          <div class="chart-sub">Per-Phase Active Power</div>
+        </div>
+        <canvas id="chart-power" height="160"></canvas>
+      </div>
+      <div class="chart-box">
+        <div class="chart-head">
+          <div class="chart-title">Motor Status History</div>
+          <div class="chart-sub">1 = ON · 0 = OFF</div>
+        </div>
+        <canvas id="chart-motor" height="160"></canvas>
+      </div>
+      <div class="chart-box">
+        <div class="chart-head">
+          <div class="chart-title">Flow Rate (m³/h)</div>
+          <div class="chart-sub">Water Flow Telemetry</div>
+        </div>
+        <canvas id="chart-flow" height="160"></canvas>
+      </div>
+      <div class="chart-box">
+        <div class="chart-head">
+          <div class="chart-title">Power Factor</div>
+          <div class="chart-sub">System PF</div>
+        </div>
+        <canvas id="chart-pf" height="160"></canvas>
+      </div>
+      <div class="chart-box">
+        <div class="chart-head">
+          <div class="chart-title">Temperature (°C)</div>
+          <div class="chart-sub">Device Temperature</div>
+        </div>
+        <canvas id="chart-temp" height="160"></canvas>
+      </div>
+      <div class="chart-box">
+        <div class="chart-head">
+          <div class="chart-title">Energy (kWh)</div>
+          <div class="chart-sub">Cumulative Energy</div>
+        </div>
+        <canvas id="chart-kwh" height="160"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Advanced Commands Panel -->
+  <div class="card">
+    <div class="section-head">
+      <div>
+        <div class="section-title">Advanced Commands</div>
+        <div class="section-sub">Configure operating mode, calibration, and protection thresholds</div>
+      </div>
+    </div>
+    <div class="adv-tabs">
+      <button class="adv-tab active" onclick="showTab('tab-mode', this)">Mode Control</button>
+      <button class="adv-tab" onclick="showTab('tab-calib-val', this)">Calibrate by Value</button>
+      <button class="adv-tab" onclick="showTab('tab-threshold', this)">Threshold Setting</button>
+    </div>
+
     <div class="adv-tab-content active" id="tab-mode">
       <div class="adv-desc">PacketID 5 — Switches between Manual (0) and Auto (1) mode.</div>
       <div class="adv-row">
         <label class="adv-label">Mode</label>
-        <select id="mode-val" class="adv-select">
+        <select id="mode-val">
           <option value="0">0 – Manual</option>
           <option value="1">1 – Auto</option>
         </select>
@@ -851,12 +1081,11 @@ DASHBOARD_HTML = """<!DOCTYPE html>
       </div>
     </div>
 
-    <!-- PacketID 7 – Calibrate by Value -->
     <div class="adv-tab-content" id="tab-calib-val">
       <div class="adv-desc">PacketID 7 — Auto-calibrates by comparing measured vs expected values.</div>
       <div class="adv-row">
         <label class="adv-label">Calib Type</label>
-        <select id="cv-type" class="adv-select">
+        <select id="cv-type">
           <option value="0">Voltage</option>
           <option value="1">Current</option>
         </select>
@@ -869,12 +1098,11 @@ DASHBOARD_HTML = """<!DOCTYPE html>
         <label class="adv-label">Expected Value</label>
         <input class="adv-input" id="cv-expected" type="number" step="0.001" placeholder="True/reference value">
       </div>
-      <div class="adv-row" style="margin-top:12px;">
+      <div class="adv-row" style="margin-top:10px;">
         <button class="btn btn-cmd" onclick="sendCalibByValue()">Send Calibrate by Value</button>
       </div>
     </div>
 
-    <!-- PacketID 3 – Threshold Setting -->
     <div class="adv-tab-content" id="tab-threshold">
       <div class="adv-desc">PacketID 3 — Saves protection thresholds to device flash.</div>
       <div class="adv-grid">
@@ -900,110 +1128,108 @@ DASHBOARD_HTML = """<!DOCTYPE html>
     </div>
   </div>
 
-  <!-- Charts -->
-  <div class="charts-grid">
-    <div class="chart-card">
-      <div class="chart-title">Voltage (V)</div>
-      <canvas id="chart-voltage" height="160"></canvas>
+  <!-- Command ACK log -->
+  <div class="card">
+    <div class="section-head">
+      <div>
+        <div class="section-title">Command ACK Log</div>
+        <div class="section-sub">Recent command acknowledgements from the device</div>
+      </div>
     </div>
-    <div class="chart-card">
-      <div class="chart-title">Current (A)</div>
-      <canvas id="chart-current" height="160"></canvas>
+    <div style="overflow-x:auto;">
+      <table class="ack-table">
+        <thead>
+          <tr>
+            <th>Date &amp; Time</th>
+            <th>Packet</th>
+            <th>Source</th>
+            <th>SeqNo</th>
+            <th>Result</th>
+          </tr>
+        </thead>
+        <tbody id="ack-tbody"></tbody>
+      </table>
     </div>
-    <div class="chart-card">
-      <div class="chart-title">Active Power (kW)</div>
-      <canvas id="chart-power" height="160"></canvas>
-    </div>
-    <div class="chart-card">
-      <div class="chart-title">Power Factor</div>
-      <canvas id="chart-pf" height="160"></canvas>
-    </div>
-    <div class="chart-card">
-      <div class="chart-title">Temperature (°C)</div>
-      <canvas id="chart-temp" height="160"></canvas>
-    </div>
-    <div class="chart-card">
-      <div class="chart-title">Energy kWh</div>
-      <canvas id="chart-kwh" height="160"></canvas>
-    </div>
-  </div>
-
-  <!-- ACK log -->
-  <div class="ack-section">
-    <div class="ack-title">Command ACK log</div>
-    <table class="ack-table">
-      <thead>
-        <tr>
-          <th>Date & Time</th>
-          <th>Packet</th>
-          <th>Source</th>
-          <th>SeqNo</th>
-          <th>Result</th>
-        </tr>
-      </thead>
-      <tbody id="ack-tbody"></tbody>
-    </table>
   </div>
 
 </div>
 
 <script>
-// Initial data injected from server
 const initialDevices = {{ initial_devices | tojson | safe if initial_devices else "[]" }};
 const initialData = {{ initial_data | tojson | safe if initial_data else "null" }};
 const initialThresholds = {{ initial_thresholds | tojson | safe if initial_thresholds else "null" }};
 let currentDevice = "{{ initial_device_id or '860710081338181' }}";
+
 const chartOptions = {
   responsive: true,
   animation: false,
-  plugins: { legend: { labels: { color: "#6b8aaa", font: { size: 11 } } } },
+  plugins: {
+    legend: {
+      labels: { color: "#475569", font: { size: 11, family: "Inter, sans-serif" }, usePointStyle: true, boxWidth: 8 }
+    }
+  },
   scales: {
-    x: { ticks: { color: "#6b8aaa", maxTicksLimit: 6, font: { size: 10 } }, grid: { color: "#1e3a5f" } },
-    y: { ticks: { color: "#6b8aaa", font: { size: 10 } }, grid: { color: "#1e3a5f" } }
+    x: { ticks: { color: "#64748b", maxTicksLimit: 6, font: { size: 10 } }, grid: { color: "#f1f5f9" } },
+    y: { ticks: { color: "#64748b", font: { size: 10 } }, grid: { color: "#e2e8f0" } }
   }
 };
 
-function makeChart(id, labels, datasets) {
+const colors = {
+  ab: "#0284c7", bc: "#ef4444", ca: "#16a34a",
+  pf: "#7c3aed", temp: "#dc2626", kwh: "#0d9488",
+  flow: "#0284c7", motor: "#2563eb"
+};
+
+function ds(label, color, data, extra = {}) {
+  return {
+    label, data, borderColor: color, backgroundColor: "transparent",
+    borderWidth: 2, pointRadius: 0, tension: 0.25, ...extra
+  };
+}
+
+function makeChart(id, datasets, customOpts = {}) {
   const ctx = document.getElementById(id).getContext("2d");
   return new Chart(ctx, {
     type: "line",
-    data: { labels, datasets },
-    options: { ...chartOptions }
+    data: { labels: [], datasets },
+    options: { ...chartOptions, ...customOpts }
   });
-}
-
-const colors = {
-  ab: "#00d4ff", bc: "#00ff9d", ca: "#ffb800",
-  pf: "#a78bfa", temp: "#ff6b6b", kwh: "#4ade80"
-};
-
-function ds(label, color, data) {
-  return { label, data, borderColor: color, backgroundColor: "transparent",
-           borderWidth: 1.5, pointRadius: 0, tension: 0.3 };
 }
 
 let charts = {};
 
 function initCharts() {
-  charts.voltage = makeChart("chart-voltage", [], [
+  charts.voltage = makeChart("chart-voltage", [
     ds("AB", colors.ab, []), ds("BC", colors.bc, []), ds("CA", colors.ca, [])
   ]);
-  charts.current = makeChart("chart-current", [], [
+  charts.current = makeChart("chart-current", [
+    ds("Phase A", colors.ab, []), ds("Phase B", colors.bc, []), ds("Phase C", colors.ca, [])
+  ]);
+  charts.power = makeChart("chart-power", [
     ds("AB", colors.ab, []), ds("BC", colors.bc, []), ds("CA", colors.ca, [])
   ]);
-  charts.power = makeChart("chart-power", [], [
-    ds("AB", colors.ab, []), ds("BC", colors.bc, []), ds("CA", colors.ca, [])
-  ]);
-  charts.pf   = makeChart("chart-pf",   [], [ds("PF",   colors.pf,   [])]);
-  charts.temp = makeChart("chart-temp", [], [ds("Temp", colors.temp, [])]);
-  charts.kwh  = makeChart("chart-kwh",  [], [ds("kWh",  colors.kwh,  [])]);
+  charts.motor = makeChart("chart-motor", [
+    ds("Motor ON (1) / OFF (0)", colors.motor, [], {
+      stepped: true, fill: true, backgroundColor: "rgba(37, 99, 235, 0.14)", tension: 0
+    })
+  ], {
+    ...chartOptions,
+    scales: {
+      ...chartOptions.scales,
+      y: { min: 0, max: 1.2, ticks: { stepSize: 1, color: "#64748b", callback: v => v === 1 ? "ON" : (v === 0 ? "OFF" : "") }, grid: { color: "#e2e8f0" } }
+    }
+  });
+  charts.flow = makeChart("chart-flow", [ds("Flow m³/h", colors.flow, [])]);
+  charts.pf   = makeChart("chart-pf",   [ds("PF",        colors.pf,   [])]);
+  charts.temp = makeChart("chart-temp", [ds("Temp °C",   colors.temp, [])]);
+  charts.kwh  = makeChart("chart-kwh",  [ds("kWh",       colors.kwh,  [])]);
 }
 
 function updateCharts(history) {
-  if (!history.length) return;
+  document.getElementById("history-count").textContent = history.length;
   const labels = history.map(r => {
     const d = new Date(r.received_at);
-    return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   });
 
   function set(chart, ...series) {
@@ -1018,25 +1244,35 @@ function updateCharts(history) {
     [2, history.map(r => r.voltage_ca)]
   );
   set(charts.current,
-    [0, history.map(r => (r.current_ab < 1.0 ? 0 : r.current_ab))],
-    [1, history.map(r => (r.current_bc < 1.0 ? 0 : r.current_bc))],
-    [2, history.map(r => (r.current_ca < 1.0 ? 0 : r.current_ca))]
+    [0, history.map(r => (r.current_ab != null && r.current_ab < 1.0 ? 0 : r.current_ab))],
+    [1, history.map(r => (r.current_bc != null && r.current_bc < 1.0 ? 0 : r.current_bc))],
+    [2, history.map(r => (r.current_ca != null && r.current_ca < 1.0 ? 0 : r.current_ca))]
   );
   set(charts.power,
-    [0, history.map(r => (r.current_ab < 1.0 ? 0 : r.active_power_ab / 1000))],
-    [1, history.map(r => (r.current_bc < 1.0 ? 0 : r.active_power_bc / 1000))],
-    [2, history.map(r => (r.current_ca < 1.0 ? 0 : r.active_power_ca / 1000))]
+    [0, history.map(r => (r.current_ab < 1.0 ? 0 : (r.active_power_ab || 0) / 1000))],
+    [1, history.map(r => (r.current_bc < 1.0 ? 0 : (r.active_power_bc || 0) / 1000))],
+    [2, history.map(r => (r.current_ca < 1.0 ? 0 : (r.active_power_ca || 0) / 1000))]
   );
-  // PF is a global reading — zero it out if ALL phases have no current
-  set(charts.pf,   [0, history.map(r => {
+  set(charts.motor, [0, history.map(r => r.motor_status === 1 ? 1 : 0)]);
+  set(charts.flow,  [0, history.map(r => (r.flow_rate != null && r.flow_rate !== -1 ? r.flow_rate : null))]);
+  set(charts.pf,    [0, history.map(r => {
     const allOff = (r.current_ab < 1.0) && (r.current_bc < 1.0) && (r.current_ca < 1.0);
     return allOff ? 0 : r.power_factor;
   })]);
-  set(charts.temp, [0, history.map(r => r.temperature)]);
-  set(charts.kwh,  [0, history.map(r => r.energy_kwh)]);
+  set(charts.temp,  [0, history.map(r => r.temperature)]);
+  set(charts.kwh,   [0, history.map(r => r.energy_kwh)]);
 }
 
-// Render initial data if present
+function fmt(v, dec = 1, unit = "") {
+  if (v == null || isNaN(v)) return "—";
+  return `${Number(v).toFixed(dec)}${unit ? " " + unit : ""}`;
+}
+
+function cleanCurr(v) {
+  if (v == null) return 0;
+  return v < 1.0 ? 0 : Number(v);
+}
+
 function renderInitial() {
   if (initialDevices.length) {
     const sel = document.getElementById("device-select");
@@ -1044,102 +1280,170 @@ function renderInitial() {
       `<option value="${id}" ${id === currentDevice ? 'selected' : ''}>${id}</option>`
     ).join("");
   }
-  if (initialData) {
-    displayData(initialData);
-  }
-  if (initialThresholds) {
-    displayThresholds(initialThresholds);
-  }
+  if (initialData) displayData(initialData);
+  if (initialThresholds) displayThresholds(initialThresholds);
 }
 
 function displayData(d) {
-    document.getElementById("val-vab").textContent  = (d.voltage_ab  || 0).toFixed(1);
-    let cur_ab = d.current_ab || 0;
-    if (cur_ab < 1.0) cur_ab = 0;
-    document.getElementById("val-iab").textContent  = cur_ab.toFixed(3);
-    document.getElementById("val-freq").textContent = (d.frequency   || 0).toFixed(1);
-    document.getElementById("val-kwh").textContent  = (d.energy_kwh  || 0).toFixed(3);
-    document.getElementById("val-temp").textContent = (d.temperature || 0).toFixed(0);
-    document.getElementById("val-rssi").textContent = d.rssi || "—";
-    let flow = d.flow_rate;
-    document.getElementById("val-flow").textContent      = (flow != null && parseFloat(flow) !== -1) ? parseFloat(flow).toFixed(3) : "—";
+  const freq = d.frequency != null ? Number(d.frequency).toFixed(1) : "—";
+  document.getElementById("val-freq").textContent = freq;
+  document.getElementById("analyzer-freq").textContent = freq;
+  document.getElementById("an-freq").textContent = freq === "—" ? "—" : `${freq} Hz`;
 
-    let cumflow = d.pos_cum_flow;
-    document.getElementById("val-cumflow").textContent   = (cumflow != null && parseInt(cumflow) !== -1) ? cumflow : "—";
-    document.getElementById("val-tts").textContent       = d.time_to_surface != null ? parseFloat(d.time_to_surface).toFixed(0) : "—";
+  document.getElementById("val-kwh").textContent  = d.energy_kwh != null ? Number(d.energy_kwh).toFixed(3) : "—";
+  document.getElementById("val-temp").textContent = d.temperature != null ? Number(d.temperature).toFixed(0) : "—";
+  document.getElementById("val-rssi").textContent = d.rssi != null ? d.rssi : "—";
 
-    const faultCard = document.getElementById("card-fault-timer");
-    if (d.error_code !== 0 && d.error_code !== 1 && d.fault_timer_sec > 0) {
-        faultCard.style.display = "block";
-        document.getElementById("val-fault-timer").textContent = d.fault_timer_sec;
-    } else {
-        faultCard.style.display = "none";
-    }
+  const ia = cleanCurr(d.current_ab), ib = cleanCurr(d.current_bc), ic = cleanCurr(d.current_ca);
+  const allOff = ia === 0 && ib === 0 && ic === 0;
+  const pfVal = allOff ? 0 : d.power_factor;
+  document.getElementById("val-pf").textContent = pfVal != null ? Number(pfVal).toFixed(2) : "—";
+  document.getElementById("an-pf").textContent  = pfVal != null ? Number(pfVal).toFixed(2) : "—";
 
-    const motorBadge = document.getElementById("motor-badge");
-    if (d.motor_status === 1) {
-      motorBadge.textContent = "ON";
-      motorBadge.className = "motor-status-badge motor-on";
-    } else {
-      motorBadge.textContent = "OFF";
-      motorBadge.className = "motor-status-badge motor-off";
-    }
-    updateMotorButtons(d.motor_status);
+  const flow = d.flow_rate;
+  document.getElementById("val-flow").textContent    = (flow != null && parseFloat(flow) !== -1) ? parseFloat(flow).toFixed(3) : "—";
+  const cumflow = d.pos_cum_flow;
+  document.getElementById("val-cumflow").textContent = (cumflow != null && parseInt(cumflow) !== -1) ? cumflow : "—";
+  document.getElementById("val-tts").textContent     = d.time_to_surface != null ? parseFloat(d.time_to_surface).toFixed(0) : "—";
+  document.getElementById("val-meter-date").textContent = d.meter_date || "—";
 
-    const modeBadge = document.getElementById("mode-badge");
-    if (d.mode === 1) {
-      modeBadge.textContent = "AUTO";
-      modeBadge.className = "motor-status-badge motor-on";
-    } else if (d.mode === 0) {
-      modeBadge.textContent = "MANUAL";
-      modeBadge.className = "motor-status-badge motor-off";
-    } else {
-      modeBadge.textContent = "—";
-      modeBadge.className = "motor-status-badge motor-off";
-    }
+  // 3-Phase Analyzer Table
+  const vab = d.voltage_ab, vbc = d.voltage_bc, vca = d.voltage_ca;
+  const vAvg = (vab != null && vbc != null && vca != null) ? (vab + vbc + vca) / 3 : null;
+  document.getElementById("an-v-ab").textContent  = fmt(vab, 1, "V");
+  document.getElementById("an-v-bc").textContent  = fmt(vbc, 1, "V");
+  document.getElementById("an-v-ca").textContent  = fmt(vca, 1, "V");
+  document.getElementById("an-v-avg").textContent = fmt(vAvg, 1, "V");
 
-    const errEl = document.getElementById("error-display");
-    const banner = document.getElementById("error-banner");
-    if (d.error_code === 1 || d.error_code === 0) {
-      errEl.style.color = "var(--accent2)";
-      errEl.textContent = d.error_msg || "SUCCESS";
-      banner.style.display = "none";
-    } else {
-      errEl.style.color = "var(--danger)";
-      errEl.textContent = `[${d.error_code}] ${d.error_msg || "ERROR"}`;
-      banner.style.display = "block";
-      banner.textContent = `⚠ Active fault: ${d.error_msg} (code ${d.error_code}) — Send "Reset Error" to clear`;
-    }
+  const iAvg = (ia + ib + ic) / 3;
+  document.getElementById("an-i-ab").textContent  = fmt(ia, 2, "A");
+  document.getElementById("an-i-bc").textContent  = fmt(ib, 2, "A");
+  document.getElementById("an-i-ca").textContent  = fmt(ic, 2, "A");
+  document.getElementById("an-i-avg").textContent = fmt(iAvg, 2, "A");
 
-    document.getElementById("last-update").textContent =
-      "Updated: " + new Date(d.received_at).toLocaleString();
+  const pa = (d.active_power_ab || 0) / 1000, pb = (d.active_power_bc || 0) / 1000, pc = (d.active_power_ca || 0) / 1000;
+  document.getElementById("an-p-ab").textContent  = fmt(pa, 3, "kW");
+  document.getElementById("an-p-bc").textContent  = fmt(pb, 3, "kW");
+  document.getElementById("an-p-ca").textContent  = fmt(pc, 3, "kW");
+  document.getElementById("an-p-tot").textContent = fmt(pa + pb + pc, 3, "kW");
+
+  const qa = (d.reactive_power_ab || 0) / 1000, qb = (d.reactive_power_bc || 0) / 1000, qc = (d.reactive_power_ca || 0) / 1000;
+  document.getElementById("an-q-ab").textContent  = fmt(qa, 3, "kVAR");
+  document.getElementById("an-q-bc").textContent  = fmt(qb, 3, "kVAR");
+  document.getElementById("an-q-ca").textContent  = fmt(qc, 3, "kVAR");
+  document.getElementById("an-q-tot").textContent = fmt(qa + qb + qc, 3, "kVAR");
+
+  const sa = (d.apparent_power_ab || 0) / 1000, sb = (d.apparent_power_bc || 0) / 1000, sc = (d.apparent_power_ca || 0) / 1000;
+  document.getElementById("an-s-ab").textContent  = fmt(sa, 3, "kVA");
+  document.getElementById("an-s-bc").textContent  = fmt(sb, 3, "kVA");
+  document.getElementById("an-s-ca").textContent  = fmt(sc, 3, "kVA");
+  document.getElementById("an-s-tot").textContent = fmt(sa + sb + sc, 3, "kVA");
+
+  // Fault timer
+  const faultCard = document.getElementById("card-fault-timer");
+  if (d.error_code !== 0 && d.error_code !== 1 && d.fault_timer_sec > 0) {
+    faultCard.style.display = "block";
+    document.getElementById("val-fault-timer").textContent = d.fault_timer_sec;
+  } else {
+    faultCard.style.display = "none";
+  }
+
+  // Badges
+  const motorBadge = document.getElementById("motor-badge");
+  motorBadge.textContent = d.motor_status === 1 ? "ON" : "OFF";
+  motorBadge.className = "badge " + (d.motor_status === 1 ? "badge-on" : "badge-off");
+  updateMotorButtons(d.motor_status);
+
+  const powerBadge = document.getElementById("power-badge");
+  powerBadge.textContent = d.power_status === 1 ? "ON" : (d.power_status === 0 ? "OFF" : "—");
+  powerBadge.className = "badge " + (d.power_status === 1 ? "badge-on" : "badge-off");
+
+  const modeBadge = document.getElementById("mode-badge");
+  const headerModePill = document.getElementById("header-mode-pill");
+  if (d.mode === 1) {
+    modeBadge.textContent = "AUTO";
+    modeBadge.className = "badge badge-on";
+    headerModePill.textContent = "AUTO MODE";
+    headerModePill.className = "pill pill-mode-auto";
+  } else if (d.mode === 0) {
+    modeBadge.textContent = "MANUAL";
+    modeBadge.className = "badge badge-warn";
+    headerModePill.textContent = "MANUAL MODE";
+    headerModePill.className = "pill pill-mode-manual";
+  } else {
+    modeBadge.textContent = "—";
+    modeBadge.className = "badge badge-off";
+    headerModePill.textContent = "MODE: —";
+    headerModePill.className = "pill pill-mode-manual";
+  }
+
+  const errEl = document.getElementById("error-display");
+  const banner = document.getElementById("error-banner");
+  if (d.error_code === 1 || d.error_code === 0) {
+    errEl.style.color = "var(--success)";
+    errEl.textContent = d.error_msg || "No Fault";
+    banner.style.display = "none";
+  } else {
+    errEl.style.color = "var(--danger)";
+    errEl.textContent = `[${d.error_code}] ${d.error_msg || "ERROR"}`;
+    banner.style.display = "block";
+    banner.textContent = `⚠ Active fault: ${d.error_msg} (code ${d.error_code}) — Send "Reset Error" to clear`;
+  }
+
+  document.getElementById("last-update").textContent =
+    "Live · " + new Date(d.received_at).toLocaleTimeString();
 }
 
 function displayThresholds(t) {
-    const set = (id, val) => { if (val != null) { const el = document.getElementById(id); if(el) el.value = val; } };
-    set("thr-sag", t.thr_sag_voltage);
-    set("thr-ov",  t.thr_ovr_voltage);
-    set("thr-oc",  t.thr_ovr_crnt);
-    set("thr-dry", t.thr_dry_run_crnt);
-    set("thr-sht", t.thr_sht_crt_crnt);
-    set("thr-lkr", t.thr_lck_rtr_crnt);
-    set("thr-uf",  t.thr_und_freq);
-    set("thr-of",  t.thr_ovr_freq);
-    set("thr-imb", t.thr_imb_pct);
+  const set = (id, val) => { if (val != null) { const el = document.getElementById(id); if (el) el.value = val; } };
+  set("thr-sag", t.thr_sag_voltage);
+  set("thr-ov",  t.thr_ovr_voltage);
+  set("thr-oc",  t.thr_ovr_crnt);
+  set("thr-dry", t.thr_dry_run_crnt);
+  set("thr-sht", t.thr_sht_crt_crnt);
+  set("thr-lkr", t.thr_lck_rtr_crnt);
+  set("thr-uf",  t.thr_und_freq);
+  set("thr-of",  t.thr_ovr_freq);
+  set("thr-imb", t.thr_imb_pct);
 }
 
 async function refreshLatest() {
   try {
     const r = await fetch(`/api/latest?device_id=${currentDevice}`);
     const j = await r.json();
-    if (!j.ok) return;
-    displayData(j.data);
+    if (j.ok) displayData(j.data);
   } catch(e) {}
+}
+
+function onTimeRangeChange() {
+  const val = document.getElementById("time-range").value;
+  const customEl = document.getElementById("custom-range");
+  if (val === "custom") {
+    customEl.style.display = "flex";
+    const now = new Date();
+    const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+    const toLocal = dt => new Date(dt.getTime() - dt.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    if (!document.getElementById("range-start").value) document.getElementById("range-start").value = toLocal(yesterday);
+    if (!document.getElementById("range-end").value) document.getElementById("range-end").value = toLocal(now);
+  } else {
+    customEl.style.display = "none";
+    refreshHistory();
+  }
 }
 
 async function refreshHistory() {
   try {
-    const r = await fetch(`/api/history?device_id=${currentDevice}&minutes=30`);
+    const val = document.getElementById("time-range").value;
+    let url = `/api/history?device_id=${currentDevice}`;
+    if (val === "custom") {
+      const s = document.getElementById("range-start").value;
+      const e = document.getElementById("range-end").value;
+      if (!s || !e) return;
+      url += `&start=${encodeURIComponent(new Date(s).toISOString())}&end=${encodeURIComponent(new Date(e).toISOString())}`;
+    } else {
+      url += `&minutes=${val}`;
+    }
+    const r = await fetch(url);
     const j = await r.json();
     if (j.ok) updateCharts(j.data);
   } catch(e) {}
@@ -1150,18 +1454,16 @@ async function refreshAcks() {
     const r = await fetch(`/api/acks?device_id=${currentDevice}`);
     const j = await r.json();
     if (!j.ok) return;
-    const tbody = document.getElementById("ack-tbody");
-    tbody.innerHTML = j.data.map(row => {
-      const source = row.msg_seq_no >= 10000 ? '<span style="color:var(--accent)">WEB</span>' : '<span style="color:var(--text2)">APP</span>';
+    document.getElementById("ack-tbody").innerHTML = j.data.map(row => {
+      const source = row.msg_seq_no >= 10000 ? '<span class="src-web">WEB</span>' : '<span class="src-app">APP</span>';
       return `
       <tr>
         <td>${new Date(row.received_at).toLocaleString()}</td>
         <td>${row.packet_name}</td>
         <td>${source}</td>
         <td>${row.msg_seq_no}</td>
-        <td class="${row.error_code === 0 ? 'success' : 'failure'}">${row.error_msg}</td>
-      </tr>
-    `;
+        <td class="${row.error_code === 0 ? 'ok-text' : 'err-text'}">${row.error_msg}</td>
+      </tr>`;
     }).join("");
   } catch(e) {}
 }
@@ -1177,17 +1479,20 @@ async function loadDevices() {
   } catch(e) {}
 }
 
-function setDevice(id) {
-  currentDevice = id;
-  // Update URL without refreshing for bookmarkability
-  const url = new URL(window.location);
-  url.searchParams.set('device_id', id);
-  window.history.pushState({}, '', url);
-  
+function refreshAll() {
+  loadDevices();
   refreshLatest();
   refreshHistory();
   refreshAcks();
   refreshThresholds();
+}
+
+function setDevice(id) {
+  currentDevice = id;
+  const url = new URL(window.location);
+  url.searchParams.set('device_id', id);
+  window.history.pushState({}, '', url);
+  refreshAll();
 }
 
 async function sendCmd(packetId, extra) {
@@ -1200,9 +1505,7 @@ async function sendCmd(packetId, extra) {
     const j = await r.json();
     const el = document.getElementById("cmd-result");
     el.style.display = "block";
-    el.textContent = j.ok
-      ? `Sent PacketID=${packetId} seqno=${j.seq}`
-      : `Error: ${j.error}`;
+    el.textContent = j.ok ? `Sent PacketID=${packetId} seqno=${j.seq}` : `Error: ${j.error}`;
     setTimeout(() => el.style.display = "none", 4000);
     setTimeout(refreshAcks, 3000);
   } catch(e) {}
@@ -1212,47 +1515,41 @@ async function refreshThresholds() {
   try {
     const r = await fetch(`/api/thresholds?device_id=${currentDevice}`);
     const j = await r.json();
-    if (!j.ok) return;
-    displayThresholds(j.data);
+    if (j.ok) displayThresholds(j.data);
   } catch(e) {}
 }
 
 function updateMotorButtons(s) {
-  var on  = document.getElementById("btn-motor-on");
-  var off = document.getElementById("btn-motor-off");
+  const on = document.getElementById("btn-motor-on");
+  const off = document.getElementById("btn-motor-off");
   if (!on || !off) return;
   if (s == 1) {
-    on.style.cssText  = "background:#2a3a4a !important;color:#4a6a8a;cursor:not-allowed;transform:none;filter:none;";
-    off.style.cssText = "background:#ff3b5c !important;color:#fff;cursor:pointer;";
+    on.classList.add("btn-disabled");
+    off.classList.remove("btn-disabled");
   } else {
-    on.style.cssText  = "background:#00ff9d !important;color:#001a0d;cursor:pointer;";
-    off.style.cssText = "background:#2a3a4a !important;color:#4a6a8a;cursor:not-allowed;transform:none;filter:none;";
+    on.classList.remove("btn-disabled");
+    off.classList.add("btn-disabled");
   }
 }
 
-function motorControl(state) {
-  sendCmd(1, { Motor_Control: state });
-}
+function motorControl(state) { sendCmd(1, { Motor_Control: state }); }
 
-// ── Advanced command senders ────────────────────────────────────────────────
-
-function showTab(id) {
+function showTab(id, btn) {
   document.querySelectorAll(".adv-tab-content").forEach(el => el.classList.remove("active"));
   document.querySelectorAll(".adv-tab").forEach(el => el.classList.remove("active"));
   document.getElementById(id).classList.add("active");
-  event.target.classList.add("active");
+  if (btn) btn.classList.add("active");
 }
 
 function sendModeControl() {
-  const mode = parseInt(document.getElementById("mode-val").value);
-  sendCmd(5, { Mode: mode });
+  sendCmd(5, { Mode: parseInt(document.getElementById("mode-val").value) });
 }
 
 function sendCalibByValue() {
   const extra = {
-    Calib_val:      parseInt(document.getElementById("cv-type").value),
-    CurrentValue:   parseFloat(document.getElementById("cv-current").value),
-    ExpectedValue:  parseFloat(document.getElementById("cv-expected").value),
+    Calib_val:     parseInt(document.getElementById("cv-type").value),
+    CurrentValue:  parseFloat(document.getElementById("cv-current").value),
+    ExpectedValue: parseFloat(document.getElementById("cv-expected").value),
   };
   if (isNaN(extra.CurrentValue) || isNaN(extra.ExpectedValue)) {
     alert("Please enter both Current Value and Expected Value."); return;
@@ -1281,59 +1578,50 @@ function sendThreshold() {
   setTimeout(refreshThresholds, 6000);
 }
 
-// Init
-renderInitial(); // Immediate render of injected data
+renderInitial();
 initCharts();
 refreshLatest();
 refreshHistory();
 refreshAcks();
-loadDevices(); // Refresh list in background
+loadDevices();
 
-// Auto-refresh
 setInterval(refreshLatest,     5000);
 setInterval(refreshHistory,   30000);
 setInterval(refreshAcks,      10000);
 setInterval(refreshThresholds, 30000);
 </script>
-</script>
 </body>
 </html>"""
 
 
-
-
 @app.route("/")
 def dashboard():
-    # Fetch initial data to avoid refresh lag
     devices = []
     latest_data = None
     thresholds = None
     device_id = request.args.get("device_id")
-    
+
     try:
         conn = get_db()
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-        
-        # 1. Get devices
+
         cur.execute("SELECT device_id FROM devices ORDER BY last_seen_at DESC")
         devices = [r["device_id"] for r in cur.fetchall()]
-        
+
         if not device_id and devices:
             device_id = devices[0]
-            
+
         if device_id:
-            # 2. Get latest heartbeat
             cur.execute("""
-                SELECT * FROM heartbeat_readings 
-                WHERE device_id = %s 
+                SELECT * FROM heartbeat_readings
+                WHERE device_id = %s
                 ORDER BY received_at DESC LIMIT 1
             """, (device_id,))
             row = cur.fetchone()
             if row:
                 latest_data = dict(row)
                 latest_data["received_at"] = latest_data["received_at"].isoformat()
-            
-            # 3. Get thresholds
+
             cur.execute("""
                 SELECT * FROM device_thresholds WHERE device_id = %s
             """, (device_id,))
@@ -1347,7 +1635,7 @@ def dashboard():
     except Exception as e:
         print(f"Dashboard init error: {e}")
 
-    return render_template_string(DASHBOARD_HTML, 
+    return render_template_string(DASHBOARD_HTML,
                                  initial_devices=devices,
                                  initial_device_id=device_id,
                                  initial_data=latest_data,
