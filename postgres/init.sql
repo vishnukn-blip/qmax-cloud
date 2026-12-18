@@ -27,6 +27,11 @@ CREATE TABLE IF NOT EXISTS heartbeat_readings (
     error_code      INTEGER,
     error_msg       TEXT,
     device_timestamp    TEXT,
+    flow_rate           FLOAT,
+    pos_cum_flow        FLOAT,
+    meter_date          TEXT,
+    time_to_surface     INTEGER,
+    fault_timer_sec     INTEGER,
     received_at         TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
