@@ -369,7 +369,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
   * { box-sizing: border-box; margin: 0; padding: 0; }
 
   body {
-    background: var(--bg);
+    background: linear-gradient(180deg, #eff6ff 0%, #f8fafc 280px, #f8fafc 100%);
     color: var(--text);
     font-family: var(--sans);
     min-height: 100vh;
@@ -378,8 +378,8 @@ DASHBOARD_HTML = """<!DOCTYPE html>
 
   /* ── Top Header ── */
   header {
-    background: var(--card);
-    border-bottom: 1px solid var(--border);
+    background: linear-gradient(90deg, #ffffff 0%, #eff6ff 100%);
+    border-bottom: 2px solid #bfdbfe;
     padding: 14px 28px;
     display: flex;
     align-items: center;
@@ -389,7 +389,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
     position: sticky;
     top: 0;
     z-index: 30;
-    box-shadow: 0 1px 2px rgba(15,23,42,0.03);
+    box-shadow: 0 2px 10px rgba(37, 99, 235, 0.08);
   }
 
   .brand {
@@ -485,11 +485,44 @@ DASHBOARD_HTML = """<!DOCTYPE html>
 
   .card {
     background: var(--card);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 20px 22px;
-    box-shadow: var(--shadow);
+    border: 1px solid #dbeafe;
+    border-radius: 14px;
+    padding: 0;
+    overflow: hidden;
+    box-shadow: 0 4px 14px rgba(37, 99, 235, 0.06);
   }
+  .card-banner {
+    background: linear-gradient(90deg, #1d4ed8 0%, #0284c7 100%);
+    color: #ffffff;
+    padding: 13px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .card-banner.teal { background: linear-gradient(90deg, #0369a1 0%, #0d9488 100%); }
+  .card-banner.slate { background: linear-gradient(90deg, #1e40af 0%, #2563eb 100%); }
+  .card-banner .section-title { color: #ffffff; font-size: 15px; font-weight: 700; }
+  .card-banner .section-sub { color: #dbeafe; font-size: 12px; margin-top: 1px; }
+  .card-body { padding: 18px 22px; }
+
+  .last-seen-bar {
+    background: linear-gradient(90deg, #eff6ff 0%, #ffffff 100%);
+    border: 1px solid #bfdbfe;
+    border-left: 4px solid #2563eb;
+    border-radius: 12px;
+    padding: 12px 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+    box-shadow: 0 2px 8px rgba(37, 99, 235, 0.05);
+  }
+  .last-seen-item { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text); }
+  .last-seen-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #1d4ed8; }
+  .last-seen-val { font-family: var(--mono); font-weight: 600; color: var(--text); }
 
   .error-banner {
     background: var(--danger-soft);
@@ -600,19 +633,29 @@ DASHBOARD_HTML = """<!DOCTYPE html>
   /* ── Non-Phase KPI Grid ── */
   .kpi-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    grid-template-columns: repeat(5, 1fr);
     gap: 12px;
   }
+  @media (max-width: 1100px) { .kpi-grid { grid-template-columns: repeat(3, 1fr); } }
+  @media (max-width: 680px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
   .kpi-card {
-    background: var(--card);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 13px 15px;
-    box-shadow: var(--shadow);
+    background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+    border: 1px solid #dbeafe;
+    border-top: 3px solid #2563eb;
+    border-radius: 12px;
+    padding: 14px 16px;
+    box-shadow: 0 2px 8px rgba(37, 99, 235, 0.05);
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
   }
-  .kpi-card.danger { border-color: #fca5a5; background: #fef2f2; }
-  .kpi-label { font-size: 11px; font-weight: 600; color: var(--text2); text-transform: uppercase; letter-spacing: 0.04em; }
-  .kpi-val { font-family: var(--mono); font-size: 20px; font-weight: 700; color: var(--text); margin: 4px 0 2px; }
+  .kpi-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 16px rgba(37, 99, 235, 0.10);
+  }
+  .kpi-card.accent-cyan { border-top-color: #0284c7; }
+  .kpi-card.accent-indigo { border-top-color: #4f46e5; }
+  .kpi-card.danger { border-color: #fca5a5; border-top-color: #dc2626; background: #fef2f2; }
+  .kpi-label { font-size: 11px; font-weight: 700; color: #1e40af; text-transform: uppercase; letter-spacing: 0.04em; }
+  .kpi-val { font-family: var(--mono); font-size: 20px; font-weight: 700; color: var(--text); margin: 5px 0 2px; }
   .kpi-unit { font-size: 11px; color: var(--text2); }
 
   /* ── 3-Phase Parameter Analyzer Table ── */
@@ -788,76 +831,97 @@ DASHBOARD_HTML = """<!DOCTYPE html>
 
   <div class="error-banner" id="error-banner"></div>
 
+  <!-- Device Last Updated Telemetry Bar -->
+  <div class="last-seen-bar">
+    <div class="last-seen-item">
+      <span class="last-seen-label">Active Device:</span>
+      <span class="last-seen-val" id="bar-device-id">—</span>
+    </div>
+    <div class="last-seen-item">
+      <span class="last-seen-label">Last Data Received:</span>
+      <span class="last-seen-val" id="bar-last-updated">—</span>
+      <span class="pill pill-mode-auto" id="bar-age-pill" style="padding:2px 9px;font-size:11px;">—</span>
+    </div>
+    <div class="last-seen-item">
+      <span class="last-seen-label">Device Timestamp:</span>
+      <span class="last-seen-val" id="bar-dev-ts">—</span>
+    </div>
+  </div>
+
   <!-- Motor Control & System Faults -->
   <div class="top-grid">
     <div class="card">
-      <div class="section-head">
+      <div class="card-banner">
         <div>
           <div class="section-title">Motor Control &amp; Operation</div>
           <div class="section-sub">Live motor state, power status, and remote commands</div>
         </div>
       </div>
-      <div class="motor-row">
-        <div class="status-badges">
-          <div>
-            <div class="mini-label">Motor Status</div>
-            <div class="badge badge-off" id="motor-badge">OFF</div>
+      <div class="card-body">
+        <div class="motor-row">
+          <div class="status-badges">
+            <div>
+              <div class="mini-label">Motor Status</div>
+              <div class="badge badge-off" id="motor-badge">OFF</div>
+            </div>
+            <div>
+              <div class="mini-label">Mode Status</div>
+              <div class="badge badge-off" id="mode-badge">—</div>
+            </div>
+            <div>
+              <div class="mini-label">Power Status</div>
+              <div class="badge badge-off" id="power-badge">—</div>
+            </div>
           </div>
           <div>
-            <div class="mini-label">Mode Status</div>
-            <div class="badge badge-off" id="mode-badge">—</div>
-          </div>
-          <div>
-            <div class="mini-label">Power Status</div>
-            <div class="badge badge-off" id="power-badge">—</div>
+            <div class="mini-label">Controls</div>
+            <div class="btn-group">
+              <button class="btn btn-on" id="btn-motor-on" onclick="motorControl(1)">MOTOR ON</button>
+              <button class="btn btn-off" id="btn-motor-off" onclick="motorControl(0)">MOTOR OFF</button>
+              <button class="btn btn-outline" onclick="sendCmd(6,{})">Reset Error</button>
+              <button class="btn btn-outline" onclick="sendCmd(11,{})">Restart</button>
+            </div>
           </div>
         </div>
-        <div>
-          <div class="mini-label">Controls</div>
-          <div class="btn-group">
-            <button class="btn btn-on" id="btn-motor-on" onclick="motorControl(1)">MOTOR ON</button>
-            <button class="btn btn-off" id="btn-motor-off" onclick="motorControl(0)">MOTOR OFF</button>
-            <button class="btn btn-outline" onclick="sendCmd(6,{})">Reset Error</button>
-            <button class="btn btn-outline" onclick="sendCmd(11,{})">Restart</button>
-          </div>
-        </div>
+        <div class="cmd-result" id="cmd-result"></div>
       </div>
-      <div class="cmd-result" id="cmd-result"></div>
     </div>
 
     <div class="card">
-      <div class="section-head">
+      <div class="card-banner teal">
         <div>
           <div class="section-title">System Faults &amp; Diagnostics</div>
           <div class="section-sub">Protection status and active fault countdown</div>
         </div>
       </div>
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;">
-        <div>
-          <div class="mini-label">Fault Status</div>
-          <div style="font-family:var(--mono);font-size:15px;font-weight:700;" id="error-display">—</div>
-        </div>
-        <div id="card-fault-timer" style="display:none;background:var(--danger-soft);border:1px solid #fecaca;padding:8px 14px;border-radius:8px;">
-          <div class="mini-label" style="color:#991b1b;">Fault Timer</div>
-          <div style="font-family:var(--mono);font-size:18px;font-weight:700;color:var(--danger);"><span id="val-fault-timer">—</span> s</div>
+      <div class="card-body">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;">
+          <div>
+            <div class="mini-label">Fault Status</div>
+            <div style="font-family:var(--mono);font-size:16px;font-weight:700;" id="error-display">—</div>
+          </div>
+          <div id="card-fault-timer" style="display:none;background:var(--danger-soft);border:1px solid #fecaca;padding:8px 14px;border-radius:8px;">
+            <div class="mini-label" style="color:#991b1b;">Fault Timer</div>
+            <div style="font-family:var(--mono);font-size:18px;font-weight:700;color:var(--danger);"><span id="val-fault-timer">—</span> s</div>
+          </div>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Non-Phase Parameters Strip -->
+  <!-- Non-Phase Parameters Strip (2 x 5 balanced grid) -->
   <div class="kpi-grid">
     <div class="kpi-card">
       <div class="kpi-label">Frequency</div>
       <div class="kpi-val" id="val-freq">—</div>
       <div class="kpi-unit">Hz</div>
     </div>
-    <div class="kpi-card">
+    <div class="kpi-card accent-cyan">
       <div class="kpi-label">Energy</div>
       <div class="kpi-val" id="val-kwh">—</div>
       <div class="kpi-unit">kWh</div>
     </div>
-    <div class="kpi-card">
+    <div class="kpi-card accent-indigo">
       <div class="kpi-label">Power Factor</div>
       <div class="kpi-val" id="val-pf">—</div>
       <div class="kpi-unit">PF</div>
@@ -867,12 +931,12 @@ DASHBOARD_HTML = """<!DOCTYPE html>
       <div class="kpi-val" id="val-temp">—</div>
       <div class="kpi-unit">°C</div>
     </div>
-    <div class="kpi-card">
+    <div class="kpi-card accent-cyan">
       <div class="kpi-label">RSSI</div>
       <div class="kpi-val" id="val-rssi">—</div>
       <div class="kpi-unit">dBm / signal</div>
     </div>
-    <div class="kpi-card">
+    <div class="kpi-card accent-indigo">
       <div class="kpi-label">Flow Rate</div>
       <div class="kpi-val" id="val-flow">—</div>
       <div class="kpi-unit">m³/h</div>
@@ -882,21 +946,26 @@ DASHBOARD_HTML = """<!DOCTYPE html>
       <div class="kpi-val" id="val-cumflow">—</div>
       <div class="kpi-unit">m³</div>
     </div>
-    <div class="kpi-card">
+    <div class="kpi-card accent-cyan">
       <div class="kpi-label">Time to Surface</div>
       <div class="kpi-val" id="val-tts">—</div>
       <div class="kpi-unit">Seconds</div>
     </div>
-    <div class="kpi-card">
+    <div class="kpi-card accent-indigo">
       <div class="kpi-label">Meter Date</div>
       <div class="kpi-val" id="val-meter-date" style="font-size:15px;">—</div>
       <div class="kpi-unit">Device Meter Clock</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Last Updated</div>
+      <div class="kpi-val" id="val-last-time" style="font-size:15px;">—</div>
+      <div class="kpi-unit" id="val-last-date">—</div>
     </div>
   </div>
 
   <!-- 3-Phase Parameter Analyzer -->
   <div class="card">
-    <div class="section-head">
+    <div class="card-banner slate">
       <div>
         <div class="section-title">3-Phase Parameter Analyzer</div>
         <div class="section-sub">Comprehensive real-time telemetry breakdown across all phases</div>
@@ -971,13 +1040,13 @@ DASHBOARD_HTML = """<!DOCTYPE html>
 
   <!-- Electrical History with Time Range Dropdown -->
   <div class="card">
-    <div class="history-toolbar">
+    <div class="card-banner">
       <div>
         <div class="section-title">Electrical &amp; Flow History</div>
         <div class="section-sub"><span id="history-count">0</span> stored readings in selected range</div>
       </div>
       <div class="range-controls">
-        <label for="time-range" style="font-size:12px;font-weight:700;color:var(--text2);text-transform:uppercase;">Time Range</label>
+        <label for="time-range" style="font-size:12px;font-weight:700;color:#dbeafe;text-transform:uppercase;">Time Range</label>
         <select id="time-range" onchange="onTimeRangeChange()">
           <option value="30">Last 30 minutes</option>
           <option value="60">Last hour</option>
@@ -987,13 +1056,14 @@ DASHBOARD_HTML = """<!DOCTYPE html>
         </select>
         <div class="custom-range" id="custom-range">
           <input type="datetime-local" id="range-start">
-          <span style="font-size:12px;color:var(--text2);">to</span>
+          <span style="font-size:12px;color:#dbeafe;">to</span>
           <input type="datetime-local" id="range-end">
-          <button class="btn btn-cmd" style="padding:6px 12px;font-size:12px;" onclick="refreshHistory()">Apply</button>
+          <button class="btn btn-outline" style="padding:6px 12px;font-size:12px;" onclick="refreshHistory()">Apply</button>
         </div>
         <button class="btn-refresh" onclick="refreshHistory()">↻ Refresh Charts</button>
       </div>
     </div>
+    <div class="card-body">
 
     <div class="charts-2col">
       <div class="chart-box">
@@ -1053,16 +1123,18 @@ DASHBOARD_HTML = """<!DOCTYPE html>
         <canvas id="chart-kwh" height="160"></canvas>
       </div>
     </div>
+    </div>
   </div>
 
   <!-- Advanced Commands Panel -->
   <div class="card">
-    <div class="section-head">
+    <div class="card-banner teal">
       <div>
         <div class="section-title">Advanced Commands</div>
         <div class="section-sub">Configure operating mode, calibration, and protection thresholds</div>
       </div>
     </div>
+    <div class="card-body">
     <div class="adv-tabs">
       <button class="adv-tab active" onclick="showTab('tab-mode', this)">Mode Control</button>
       <button class="adv-tab" onclick="showTab('tab-calib-val', this)">Calibrate by Value</button>
@@ -1126,11 +1198,12 @@ DASHBOARD_HTML = """<!DOCTYPE html>
         <button class="btn btn-cmd" onclick="sendThreshold()">Send Threshold Setting</button>
       </div>
     </div>
+    </div>
   </div>
 
   <!-- Command ACK log -->
   <div class="card">
-    <div class="section-head">
+    <div class="card-banner slate">
       <div>
         <div class="section-title">Command ACK Log</div>
         <div class="section-sub">Recent command acknowledgements from the device</div>
@@ -1390,8 +1463,16 @@ function displayData(d) {
     banner.textContent = `⚠ Active fault: ${d.error_msg} (code ${d.error_code}) — Send "Reset Error" to clear`;
   }
 
-  document.getElementById("last-update").textContent =
-    "Live · " + new Date(d.received_at).toLocaleTimeString();
+  const dt = new Date(d.received_at);
+  const diffSec = Math.max(0, Math.floor((Date.now() - dt.getTime()) / 1000));
+  const ageText = diffSec < 60 ? `${diffSec}s ago` : (diffSec < 3600 ? `${Math.floor(diffSec / 60)}m ago` : `${Math.floor(diffSec / 3600)}h ago`);
+  document.getElementById("last-update").textContent = "Live · " + dt.toLocaleTimeString();
+  document.getElementById("bar-device-id").textContent = d.device_id || currentDevice;
+  document.getElementById("bar-last-updated").textContent = dt.toLocaleString();
+  document.getElementById("bar-age-pill").textContent = ageText;
+  document.getElementById("bar-dev-ts").textContent = d.device_timestamp || "—";
+  document.getElementById("val-last-time").textContent = dt.toLocaleTimeString();
+  document.getElementById("val-last-date").textContent = dt.toLocaleDateString() + ` (${ageText})`;
 }
 
 function displayThresholds(t) {
