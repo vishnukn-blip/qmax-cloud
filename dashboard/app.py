@@ -836,10 +836,6 @@ DASHBOARD_HTML = """<!DOCTYPE html>
         <span class="last-seen-val" id="bar-last-updated">—</span>
         <span class="pill pill-mode-auto" id="bar-age-pill" style="padding:2px 9px;font-size:11px;">—</span>
       </div>
-      <div class="last-seen-item">
-        <span class="last-seen-label">Device Timestamp:</span>
-        <span class="last-seen-val" id="bar-dev-ts">—</span>
-      </div>
     </div>
 
     <!-- VIEW: Motor & System Faults + Advanced Commands -->
@@ -1502,7 +1498,6 @@ function displayData(d) {
   document.getElementById("bar-device-id").textContent = d.device_id || currentDevice;
   document.getElementById("bar-last-updated").textContent = dt.toLocaleString();
   document.getElementById("bar-age-pill").textContent = ageText;
-  document.getElementById("bar-dev-ts").textContent = d.device_timestamp || "—";
   document.getElementById("val-last-time").textContent = timeStr;
   document.getElementById("val-last-date").textContent = dt.toLocaleDateString() + ` (${ageText})`;
   document.querySelectorAll(".card-ts").forEach(el => { el.textContent = "🕒 " + timeStr; });
