@@ -983,7 +983,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
     <div class="view-section" data-views="overview flow">
       <div class="param-grid">
         <div class="p-card">
-          <div class="p-top"><span class="p-name">Parameter: Frequency</span><span class="p-badge ok" id="badge-freq">NORMAL</span></div>
+          <div class="p-top"><span class="p-name">Frequency</span><span class="p-badge ok" id="badge-freq">NORMAL</span></div>
           <div class="p-mid">
             <div class="p-val-wrap"><span class="p-val" id="val-freq">—</span><span class="p-unit">Hz</span></div>
             <div class="p-range">SAFE RANGE<span>45–55 Hz</span></div>
@@ -993,7 +993,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
         </div>
 
         <div class="p-card c-emerald">
-          <div class="p-top"><span class="p-name">Parameter: Energy</span><span class="p-badge green">ACTIVE</span></div>
+          <div class="p-top"><span class="p-name">Energy</span><span class="p-badge green">ACTIVE</span></div>
           <div class="p-mid">
             <div class="p-val-wrap"><span class="p-val" id="val-kwh">—</span><span class="p-unit">kWh</span></div>
             <div class="p-range">METER<span>TOTAL</span></div>
@@ -1003,7 +1003,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
         </div>
 
         <div class="p-card c-indigo">
-          <div class="p-top"><span class="p-name">Parameter: Power Factor</span><span class="p-badge ok">NORMAL</span></div>
+          <div class="p-top"><span class="p-name">Power Factor</span><span class="p-badge ok">NORMAL</span></div>
           <div class="p-mid">
             <div class="p-val-wrap"><span class="p-val" id="val-pf">—</span><span class="p-unit">PF</span></div>
             <div class="p-range">TARGET<span>0.80–1.00</span></div>
@@ -1013,7 +1013,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
         </div>
 
         <div class="p-card c-amber">
-          <div class="p-top"><span class="p-name">Parameter: Temperature</span><span class="p-badge ok" id="badge-temp">NORMAL</span></div>
+          <div class="p-top"><span class="p-name">Temperature</span><span class="p-badge ok" id="badge-temp">NORMAL</span></div>
           <div class="p-mid">
             <div class="p-val-wrap"><span class="p-val" id="val-temp">—</span><span class="p-unit">°C</span></div>
             <div class="p-range">SAFE RANGE<span>0–75 °C</span></div>
@@ -1023,7 +1023,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
         </div>
 
         <div class="p-card c-cyan">
-          <div class="p-top"><span class="p-name">Parameter: Signal (RSSI)</span><span class="p-badge green">ONLINE</span></div>
+          <div class="p-top"><span class="p-name">Signal (RSSI)</span><span class="p-badge green">ONLINE</span></div>
           <div class="p-mid">
             <div class="p-val-wrap"><span class="p-val" id="val-rssi">—</span><span class="p-unit">dBm</span></div>
             <div class="p-range">LINK<span>GSM / LTE</span></div>
@@ -1033,7 +1033,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
         </div>
 
         <div class="p-card">
-          <div class="p-top"><span class="p-name">Parameter: Flow Rate</span><span class="p-badge ok">NORMAL</span></div>
+          <div class="p-top"><span class="p-name">Flow Rate</span><span class="p-badge ok">NORMAL</span></div>
           <div class="p-mid">
             <div class="p-val-wrap"><span class="p-val" id="val-flow">—</span><span class="p-unit">m³/h</span></div>
             <div class="p-range">FLOW<span>REAL-TIME</span></div>
@@ -1043,7 +1043,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
         </div>
 
         <div class="p-card c-indigo">
-          <div class="p-top"><span class="p-name">Parameter: Cumulative Flow</span><span class="p-badge green">METER</span></div>
+          <div class="p-top"><span class="p-name">Cumulative Flow</span><span class="p-badge green">METER</span></div>
           <div class="p-mid">
             <div class="p-val-wrap"><span class="p-val" id="val-cumflow">—</span><span class="p-unit">m³</span></div>
             <div class="p-range">TOTALIZER<span>POS CUM</span></div>
@@ -1053,7 +1053,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
         </div>
 
         <div class="p-card c-cyan">
-          <div class="p-top"><span class="p-name">Parameter: Time to Surface</span><span class="p-badge ok">TIMER</span></div>
+          <div class="p-top"><span class="p-name">Time to Surface</span><span class="p-badge ok">TIMER</span></div>
           <div class="p-mid">
             <div class="p-val-wrap"><span class="p-val" id="val-tts">—</span><span class="p-unit">sec</span></div>
             <div class="p-range">ELAPSED<span>SURFACE</span></div>
