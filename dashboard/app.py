@@ -1449,9 +1449,19 @@ function displayData(d) {
   }
 
   const motorBadge = document.getElementById("motor-badge");
-  motorBadge.textContent = d.motor_status === 1 ? "ON" : "OFF";
-  motorBadge.className = "badge " + (d.motor_status === 1 ? "badge-on" : "badge-off");
-  updateMotorButtons(d.motor_status);
+  if (motorPending && d.motor_status === motorPending.target) {
+    motorPending = null;
+  }
+  if (motorPending && Date.now() < motorPending.until) {
+    motorBadge.textContent = motorPending.target === 1 ? "STARTING..." : "STOPPING...";
+    motorBadge.className = "badge badge-warn";
+    updateMotorButtons(d.motor_status, motorPending.target);
+  } else {
+    motorPending = null;
+    motorBadge.textContent = d.motor_status === 1 ? "ON" : "OFF";
+    motorBadge.className = "badge " + (d.motor_status === 1 ? "badge-on" : "badge-off");
+    updateMotorButtons(d.motor_status, null);
+  }
 
   const powerBadge = document.getElementById("power-badge");
   powerBadge.textContent = d.power_status === 1 ? "ON" : (d.power_status === 0 ? "OFF" : "—");
@@ -1598,6 +1608,7 @@ function refreshAll() {
 
 function setDevice(id) {
   currentDevice = id;
+  motorPending = null;
   document.getElementById("sb-device-id").textContent = id;
   const url = new URL(window.location);
   url.searchParams.set('device_id', id);
@@ -1629,20 +1640,44 @@ async function refreshThresholds() {
   } catch(e) {}
 }
 
-function updateMotorButtons(s) {
+let motorPending = null;
+
+function updateMotorButtons(s, pendingTarget = null) {
   const on = document.getElementById("btn-motor-on");
   const off = document.getElementById("btn-motor-off");
   if (!on || !off) return;
+  if (pendingTarget === 1) {
+    on.classList.add("btn-disabled"); on.disabled = true; on.textContent = "STARTING...";
+    off.classList.add("btn-disabled"); off.disabled = true; off.textContent = "MOTOR OFF";
+    return;
+  }
+  if (pendingTarget === 0) {
+    on.classList.add("btn-disabled"); on.disabled = true; on.textContent = "MOTOR ON";
+    off.classList.add("btn-disabled"); off.disabled = true; off.textContent = "STOPPING...";
+    return;
+  }
+  on.textContent = "MOTOR ON";
+  off.textContent = "MOTOR OFF";
   if (s == 1) {
-    on.classList.add("btn-disabled");
-    off.classList.remove("btn-disabled");
+    on.classList.add("btn-disabled"); on.disabled = true;
+    off.classList.remove("btn-disabled"); off.disabled = false;
   } else {
-    on.classList.remove("btn-disabled");
-    off.classList.add("btn-disabled");
+    on.classList.remove("btn-disabled"); on.disabled = false;
+    off.classList.add("btn-disabled"); off.disabled = true;
   }
 }
 
-function motorControl(state) { sendCmd(1, { Motor_Control: state }); }
+function motorControl(state) {
+  if (motorPending && Date.now() < motorPending.until) return;
+  motorPending = { target: state, until: Date.now() + 12000 };
+  const motorBadge = document.getElementById("motor-badge");
+  motorBadge.textContent = state === 1 ? "STARTING..." : "STOPPING...";
+  motorBadge.className = "badge badge-warn";
+  updateMotorButtons(state === 1 ? 0 : 1, state);
+  sendCmd(1, { Motor_Control: state });
+  setTimeout(refreshLatest, 5500);
+  setTimeout(refreshLatest, 12500);
+}
 
 function showTab(id, btn) {
   document.querySelectorAll(".adv-tab-content").forEach(el => el.classList.remove("active"));
