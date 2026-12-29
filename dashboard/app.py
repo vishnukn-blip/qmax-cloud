@@ -1453,19 +1453,25 @@ function displayData(d) {
     faultCard.style.display = "none";
   }
 
+  currentMode = d.mode;
   const motorBadge = document.getElementById("motor-badge");
   if (motorPending && d.motor_status === motorPending.target) {
     motorPending = null;
   }
-  if (motorPending && Date.now() < motorPending.until) {
+  if (currentMode !== 1) {
+    motorPending = null;
+    motorBadge.textContent = d.motor_status === 1 ? "ON" : "OFF";
+    motorBadge.className = "badge " + (d.motor_status === 1 ? "badge-on" : "badge-off");
+    updateMotorButtons(d.motor_status, null, currentMode);
+  } else if (motorPending && Date.now() < motorPending.until) {
     motorBadge.textContent = motorPending.target === 1 ? "STARTING..." : "STOPPING...";
     motorBadge.className = "badge badge-warn";
-    updateMotorButtons(d.motor_status, motorPending.target);
+    updateMotorButtons(d.motor_status, motorPending.target, currentMode);
   } else {
     motorPending = null;
     motorBadge.textContent = d.motor_status === 1 ? "ON" : "OFF";
     motorBadge.className = "badge " + (d.motor_status === 1 ? "badge-on" : "badge-off");
-    updateMotorButtons(d.motor_status, null);
+    updateMotorButtons(d.motor_status, null, currentMode);
   }
 
   const powerBadge = document.getElementById("power-badge");
@@ -1677,11 +1683,19 @@ async function refreshThresholds() {
 }
 
 let motorPending = null;
+let currentMode = null;
 
-function updateMotorButtons(s, pendingTarget = null) {
+function updateMotorButtons(s, pendingTarget = null, mode = currentMode) {
   const on = document.getElementById("btn-motor-on");
   const off = document.getElementById("btn-motor-off");
   if (!on || !off) return;
+  if (mode !== 1) {
+    on.textContent = "MOTOR ON";
+    off.textContent = "MOTOR OFF";
+    on.classList.add("btn-disabled"); on.disabled = true;
+    off.classList.add("btn-disabled"); off.disabled = true;
+    return;
+  }
   if (pendingTarget === 1) {
     on.classList.add("btn-disabled"); on.disabled = true; on.textContent = "STARTING...";
     off.classList.add("btn-disabled"); off.disabled = true; off.textContent = "MOTOR OFF";
@@ -1704,12 +1718,13 @@ function updateMotorButtons(s, pendingTarget = null) {
 }
 
 function motorControl(state) {
+  if (currentMode !== 1) return;
   if (motorPending && Date.now() < motorPending.until) return;
   motorPending = { target: state, until: Date.now() + 12000 };
   const motorBadge = document.getElementById("motor-badge");
   motorBadge.textContent = state === 1 ? "STARTING..." : "STOPPING...";
   motorBadge.className = "badge badge-warn";
-  updateMotorButtons(state === 1 ? 0 : 1, state);
+  updateMotorButtons(state === 1 ? 0 : 1, state, currentMode);
   sendCmd(1, { Motor_Control: state });
   setTimeout(refreshLatest, 5500);
   setTimeout(refreshLatest, 12500);
