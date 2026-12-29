@@ -538,6 +538,8 @@ DASHBOARD_HTML = """<!DOCTYPE html>
     border: 1px solid transparent;
   }
   .pill-live { background: var(--success-soft); color: #15803d; border-color: #bbf7d0; }
+  .pill-offline { background: var(--danger-soft); color: #b91c1c; border-color: #fecaca; }
+  .pill-offline .live-dot { background: var(--danger); animation: none; }
   .pill-mode-auto { background: #e0f2fe; color: #0369a1; border-color: #bae6fd; }
   .pill-mode-manual { background: var(--warn-soft); color: #b45309; border-color: #fde68a; }
   .live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--success); animation: pulse 2s infinite; }
@@ -817,7 +819,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
       <span class="pill pill-mode-manual" id="header-mode-pill">MODE: —</span>
     </div>
     <div class="header-right">
-      <span class="pill pill-live"><span class="live-dot"></span><span id="last-update">Live</span></span>
+      <span class="pill pill-offline" id="live-status-pill"><span class="live-dot"></span><span id="last-update">POWER OFF</span></span>
       <button class="btn-refresh" onclick="refreshAll()">↻ Refresh</button>
     </div>
   </header>
@@ -1500,10 +1502,11 @@ function displayData(d) {
   }
 
   const dt = new Date(d.received_at);
+  lastDataTimestamp = dt.getTime();
   const diffSec = Math.max(0, Math.floor((Date.now() - dt.getTime()) / 1000));
   const ageText = diffSec < 60 ? `${diffSec}s ago` : (diffSec < 3600 ? `${Math.floor(diffSec / 60)}m ago` : `${Math.floor(diffSec / 3600)}h ago`);
   const timeStr = dt.toLocaleTimeString();
-  document.getElementById("last-update").textContent = "Live · " + timeStr;
+  updatePowerStatusPill();
   document.getElementById("sb-device-id").textContent = d.device_id || currentDevice;
   document.getElementById("bar-device-id").textContent = d.device_id || currentDevice;
   document.getElementById("bar-last-updated").textContent = dt.toLocaleString();
@@ -1723,6 +1726,23 @@ function sendThreshold() {
   setTimeout(refreshThresholds, 6000);
 }
 
+let lastDataTimestamp = null;
+
+function updatePowerStatusPill() {
+  const pill = document.getElementById("live-status-pill");
+  const textEl = document.getElementById("last-update");
+  if (!pill || !textEl) return;
+  if (!lastDataTimestamp || ((Date.now() - lastDataTimestamp) / 1000) > 60) {
+    pill.className = "pill pill-offline";
+    textEl.textContent = lastDataTimestamp
+      ? "POWER OFF · " + new Date(lastDataTimestamp).toLocaleTimeString()
+      : "POWER OFF";
+  } else {
+    pill.className = "pill pill-live";
+    textEl.textContent = "POWER ON · " + new Date(lastDataTimestamp).toLocaleTimeString();
+  }
+}
+
 renderInitial();
 initCharts();
 refreshLatest();
@@ -1730,7 +1750,8 @@ refreshHistory();
 refreshAcks();
 loadDevices();
 
-setInterval(refreshLatest,     5000);
+setInterval(refreshLatest,       5000);
+setInterval(updatePowerStatusPill, 5000);
 setInterval(refreshHistory,   30000);
 setInterval(refreshAcks,      10000);
 setInterval(refreshThresholds, 30000);
