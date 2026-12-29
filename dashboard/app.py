@@ -925,7 +925,8 @@ DASHBOARD_HTML = """<!DOCTYPE html>
                 <option value="0">0 – Manual</option>
                 <option value="1">1 – Auto</option>
               </select>
-              <button class="btn btn-cmd" onclick="sendModeControl()">Send Mode Control</button>
+              <button class="btn btn-cmd" onclick="sendModeControl(this)">Send Mode Control</button>
+              <span id="status-mode" style="font-family:var(--mono);font-size:12px;font-weight:600;"></span>
             </div>
           </div>
 
@@ -947,7 +948,8 @@ DASHBOARD_HTML = """<!DOCTYPE html>
               <input class="adv-input adv-input-inline" id="cv-expected" type="number" step="0.001" placeholder="True/reference value">
             </div>
             <div class="adv-row" style="margin-top:8px;">
-              <button class="btn btn-cmd" onclick="sendCalibByValue()">Send Calibrate by Value</button>
+              <button class="btn btn-cmd" onclick="sendCalibByValue(this)">Send Calibrate by Value</button>
+              <span id="status-calib" style="font-family:var(--mono);font-size:12px;font-weight:600;"></span>
             </div>
           </div>
 
@@ -973,8 +975,9 @@ DASHBOARD_HTML = """<!DOCTYPE html>
                 <div class="adv-field"><label class="adv-label">Imbalance %</label><input class="adv-input" id="thr-imb" type="number" placeholder="1–100"></div>
               </div>
             </div>
-            <div style="margin-top:12px;">
-              <button class="btn btn-cmd" onclick="sendThreshold()">Send Threshold Setting</button>
+            <div class="adv-row" style="margin-top:12px;">
+              <button class="btn btn-cmd" onclick="sendThreshold(this)">Send Threshold Setting</button>
+              <span id="status-threshold" style="font-family:var(--mono);font-size:12px;font-weight:600;"></span>
             </div>
           </div>
         </div>
@@ -1619,7 +1622,14 @@ function setDevice(id) {
   refreshAll();
 }
 
-async function sendCmd(packetId, extra) {
+async function sendCmd(packetId, extra, targetStatusId = null, btn = null) {
+  let origText = null;
+  if (btn) {
+    origText = btn.textContent;
+    btn.disabled = true;
+    btn.classList.add("btn-disabled");
+    btn.textContent = "Sending...";
+  }
   try {
     const r = await fetch("/api/command", {
       method: "POST",
@@ -1631,8 +1641,31 @@ async function sendCmd(packetId, extra) {
     el.style.display = "block";
     el.textContent = j.ok ? `Sent PacketID=${packetId} seqno=${j.seq}` : `Error: ${j.error}`;
     setTimeout(() => el.style.display = "none", 4000);
+    if (targetStatusId) {
+      const st = document.getElementById(targetStatusId);
+      if (st) {
+        st.style.color = j.ok ? "var(--success)" : "var(--danger)";
+        st.textContent = j.ok ? `✓ Sent (PacketID=${packetId}, SeqNo=${j.seq})` : `✗ Error: ${j.error}`;
+        setTimeout(() => { st.textContent = ""; }, 5000);
+      }
+    }
     setTimeout(refreshAcks, 3000);
-  } catch(e) {}
+  } catch(e) {
+    if (targetStatusId) {
+      const st = document.getElementById(targetStatusId);
+      if (st) {
+        st.style.color = "var(--danger)";
+        st.textContent = `✗ Request failed`;
+        setTimeout(() => { st.textContent = ""; }, 5000);
+      }
+    }
+  } finally {
+    if (btn && origText !== null) {
+      btn.disabled = false;
+      btn.classList.remove("btn-disabled");
+      btn.textContent = origText;
+    }
+  }
 }
 
 async function refreshThresholds() {
@@ -1689,11 +1722,11 @@ function showTab(id, btn) {
   if (btn) btn.classList.add("active");
 }
 
-function sendModeControl() {
-  sendCmd(5, { Mode: parseInt(document.getElementById("mode-val").value) });
+function sendModeControl(btn) {
+  sendCmd(5, { Mode: parseInt(document.getElementById("mode-val").value) }, "status-mode", btn);
 }
 
-function sendCalibByValue() {
+function sendCalibByValue(btn) {
   const extra = {
     Calib_val:     parseInt(document.getElementById("cv-type").value),
     CurrentValue:  parseFloat(document.getElementById("cv-current").value),
@@ -1702,10 +1735,10 @@ function sendCalibByValue() {
   if (isNaN(extra.CurrentValue) || isNaN(extra.ExpectedValue)) {
     alert("Please enter both Current Value and Expected Value."); return;
   }
-  sendCmd(7, extra);
+  sendCmd(7, extra, "status-calib", btn);
 }
 
-function sendThreshold() {
+function sendThreshold(btn) {
   const g = id => { const v = document.getElementById(id).value; return v === "" ? undefined : parseFloat(v); };
   const extra = {};
   const map = {
@@ -1721,7 +1754,7 @@ function sendThreshold() {
   };
   for (const [k, v] of Object.entries(map)) { if (v !== undefined) extra[k] = v; }
   if (Object.keys(extra).length === 0) { alert("Please fill in at least one threshold value."); return; }
-  sendCmd(3, extra);
+  sendCmd(3, extra, "status-threshold", btn);
   setTimeout(refreshThresholds, 1500);
   setTimeout(refreshThresholds, 6000);
 }
